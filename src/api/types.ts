@@ -14,7 +14,7 @@ export interface AIClient {
   completeStream(messages: AIMessage[]): AsyncGenerator<string>;
 }
 
-export type AIProvider = "yandex" | "groq" | "openai" | "anthropic" | "gigachat";
+export type AIProvider = "yandex" | "groq" | "openai" | "anthropic" | "gigachat" | "provod";
 
 export const PROVIDER_NAMES: Record<AIProvider, string> = {
   yandex: "Яндекс AI Studio",
@@ -22,14 +22,36 @@ export const PROVIDER_NAMES: Record<AIProvider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic Claude",
   gigachat: "GigaChat (Сбер)",
+  provod: "Provod API",
 };
 
+export const PROVOD_BASE_URL = "https://api.provod.ai/v1";
+
+// Одна запись = одна модель Provod + свой API-ключ; под каждую запись — своя сессия чата
+export interface ProvodEntry {
+  id: string;
+  name: string;
+  model: string;
+  apiKey: string;
+  modelsCache?: string[];
+}
+
 export const GIGACHAT_MODELS = [
-  { id: "GigaChat",     name: "GigaChat (базовый)" },
-  { id: "GigaChat-Plus", name: "GigaChat Plus" },
-  { id: "GigaChat-Pro", name: "GigaChat Pro" },
-  { id: "GigaChat-Max", name: "GigaChat Max (мощный)" },
+  { id: "GigaChat-2", name: "GigaChat 2 (базовая)" },
+  { id: "GigaChat-2-Pro", name: "GigaChat 2 Pro" },
+  { id: "GigaChat-2-Max", name: "GigaChat 2 Max (мощная)" },
+  { id: "GigaChat-3-Lightning", name: "GigaChat 3 Lightning (быстрая)" },
+  { id: "GigaChat-3-Pro", name: "GigaChat 3 Pro" },
+  { id: "GigaChat-3-Ultra", name: "GigaChat 3 Ultra (максимум)" },
 ];
+
+// Старые названия моделей удалены из API (404 "No such model") — сопоставляем с актуальными
+export const GIGACHAT_MODEL_MIGRATION: Record<string, string> = {
+  "GigaChat": "GigaChat-2",
+  "GigaChat-Plus": "GigaChat-2",
+  "GigaChat-Pro": "GigaChat-2-Pro",
+  "GigaChat-Max": "GigaChat-2-Max",
+};
 
 export const GROQ_MODELS = [
   { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B (лучший)" },

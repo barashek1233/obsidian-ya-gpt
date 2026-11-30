@@ -1,5 +1,6 @@
 import { Plugin, addIcon, Editor, MarkdownView, Menu } from "obsidian";
 import { YaGptSettings, DEFAULT_SETTINGS, YaGptSettingTab } from "./settings";
+import { GIGACHAT_MODEL_MIGRATION } from "./api/types";
 import { ChatView, CHAT_VIEW_TYPE } from "./views/ChatView";
 import { getT } from "./i18n";
 
@@ -144,6 +145,11 @@ export default class YaGptPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    // копия массива, чтобы не мутировать DEFAULT_SETTINGS
+    this.settings.provodEntries = [...(this.settings.provodEntries ?? [])];
+    // старые модели GigaChat удалены из API — заменяем сохраненное значение на актуальное
+    const migrated = GIGACHAT_MODEL_MIGRATION[this.settings.gigachatModel];
+    if (migrated) this.settings.gigachatModel = migrated;
   }
 
   async saveSettings(): Promise<void> {

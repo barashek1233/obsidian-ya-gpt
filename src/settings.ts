@@ -1,7 +1,7 @@
-import { App, PluginSettingTab, Setting, Notice } from "obsidian";
+import { App, PluginSettingTab, Setting, Notice, requestUrl } from "obsidian";
 import type YaGptPlugin from "./main";
 import { YANDEX_MODELS } from "./api/YandexAI";
-import { GROQ_MODELS, OPENAI_MODELS, ANTHROPIC_MODELS, GIGACHAT_MODELS, AIProvider, PROVIDER_NAMES } from "./api/types";
+import { GROQ_MODELS, OPENAI_MODELS, ANTHROPIC_MODELS, GIGACHAT_MODELS, AIProvider, PROVIDER_NAMES, PROVOD_BASE_URL, ProvodEntry } from "./api/types";
 import { createAIClient } from "./api/factory";
 import { getT } from "./i18n";
 
@@ -25,6 +25,9 @@ export interface YaGptSettings {
   // GigaChat
   gigachatAuthKey: string;
   gigachatModel: string;
+  // Provod
+  provodEntries: ProvodEntry[];
+  provodActiveId: string;
   // Common
   temperature: number;
   maxTokens: number;
@@ -55,7 +58,9 @@ export const DEFAULT_SETTINGS: YaGptSettings = {
   anthropicApiKey: "",
   anthropicModel: "claude-sonnet-4-6",
   gigachatAuthKey: "",
-  gigachatModel: "GigaChat-Pro",
+  gigachatModel: "GigaChat-2",
+  provodEntries: [],
+  provodActiveId: "",
   temperature: 0.6,
   maxTokens: 2000,
   systemPrompt: "Ты умный и полезный ассистент. Отвечай на русском языке, если не сказано иначе. Будь точным, структурированным и помогай пользователю эффективно работать с заметками.",
@@ -111,6 +116,7 @@ export class YaGptSettingTab extends PluginSettingTab {
       case "openai":    this.renderOpenAISettings(containerEl); break;
       case "anthropic": this.renderAnthropicSettings(containerEl); break;
       case "gigachat":  this.renderGigaChatSettings(containerEl); break;
+      case "provod":    this.renderProvodSettings(containerEl); break;
     }
 
     // Common settings
@@ -289,6 +295,127 @@ export class YaGptSettingTab extends PluginSettingTab {
       d.setValue(this.plugin.settings.gigachatModel)
         .onChange(async (v) => { this.plugin.settings.gigachatModel = v; await this.plugin.saveSettings(); });
     });
+  }
+
+  private renderProvodSettings(containerEl: HTMLElement): void {
+    const t = getT();
+    this.addSection(containerEl, t.sectionProvod);
+    const info = containerEl.createDiv("yagpt-settings-info");
+    info.createEl("p", { text: t.provodInfo });
+    info.createEl("p").createEl("a", {
+      text: t.provodLink,
+      href: "https://app.provod.ai/api-keys",
+      attr: { target: "_blank" },
+    });
+
+    const entries = this.plugin.settings.provodEntries;
+
+    if (entries.length > 0) {
+      new Setting(containerEl).setName(t.provodActiveModel).setDesc(t.provodActiveModelDesc)
+        .addDropdown((d) => {
+          for (const e of entries) d.addOption(e.id, this.provodEntryLabel(e));
+          let active = this.plugin.settings.provodActiveId;
+          if (!entries.some((e) => e.id === active)) active = entries[0].id;
+          if (active !== this.plugin.settings.provodActiveId) {
+            this.plugin.settings.provodActiveId = active;
+            void this.plugin.saveSettings();
+          }
+          d.setValue(active);
+          d.onChange(async (v) => {
+            this.plugin.settings.provodActiveId = v;
+            await this.plugin.saveSettings();
+          });
+        });
+    } else {
+      containerEl.createDiv("yagpt-settings-info").createEl("p", { text: t.provodEmpty });
+    }
+
+    for (const entry of entries) {
+      const s = new Setting(containerEl)
+        .setName(this.provodEntryLabel(entry))
+        .setDesc(entry.apiKey ? t.provodKeyMask(entry.apiKey.slice(0, 7)) : "");
+
+      s.addText((tx) => {
+        tx.setPlaceholder(t.provodNamePlaceholder).setValue(entry.name)
+          .onChange(async (v) => { entry.name = v.trim(); await this.plugin.saveSettings(); });
+        tx.inputEl.setCssProps({ width: "90px" });
+      });
+
+      const cache = entry.modelsCache ?? [];
+      if (cache.length > 0) {
+        s.addDropdown((d) => {
+          for (const id of cache) d.addOption(id, id);
+          if (entry.model && !cache.includes(entry.model)) d.addOption(entry.model, entry.model);
+          d.setValue(entry.model);
+          d.onChange(async (v) => { entry.model = v; await this.plugin.saveSettings(); });
+        });
+      } else {
+        s.addText((tx) => {
+          tx.setPlaceholder(t.provodModelPlaceholder).setValue(entry.model)
+            .onChange(async (v) => { entry.model = v.trim(); await this.plugin.saveSettings(); });
+          tx.inputEl.setCssProps({ width: "150px" });
+        });
+      }
+
+      s.addText((tx) => {
+        tx.setPlaceholder(t.provodKeyPlaceholder).setValue(entry.apiKey)
+          .onChange(async (v) => { entry.apiKey = v.trim(); await this.plugin.saveSettings(); });
+        tx.inputEl.type = "password";
+        tx.inputEl.setCssProps({ width: "130px" });
+      });
+
+      s.addButton((b) => b.setButtonText(t.btnTest).onClick(async () => {
+        if (!entry.apiKey) { new Notice(`❌ ${t.provodKeyNotSet}`); return; }
+        b.setButtonText(t.btnTesting); b.setDisabled(true);
+        try {
+          const r = await requestUrl({
+            url: `${PROVOD_BASE_URL}/models`,
+            method: "GET",
+            headers: { Authorization: `Bearer ${entry.apiKey}`, Accept: "application/json" },
+            throw: false,
+          });
+          if (r.status !== 200) {
+            throw new Error(`${r.status}: ${r.json?.message || r.json?.error?.message || r.text}`);
+          }
+          const ids: string[] = (r.json?.data ?? [])
+            .map((m: { id?: string }) => m.id)
+            .filter((id): id is string => Boolean(id));
+          entry.modelsCache = ids;
+          if (!entry.model && ids.length > 0) entry.model = ids[0];
+          await this.plugin.saveSettings();
+          new Notice(t.provodModelsLoaded(ids.length));
+          this.display();
+        } catch (e) {
+          new Notice(`❌ ${e.message}`);
+        } finally {
+          b.setButtonText(t.btnTest); b.setDisabled(false);
+        }
+      }));
+
+      s.addButton((b) => {
+        b.setIcon("trash").setTooltip(t.provodDelete).onClick(async () => {
+          this.plugin.settings.provodEntries = entries.filter((x) => x.id !== entry.id);
+          if (this.plugin.settings.provodActiveId === entry.id) {
+            this.plugin.settings.provodActiveId = this.plugin.settings.provodEntries[0]?.id ?? "";
+          }
+          await this.plugin.saveSettings();
+          this.display();
+        });
+      });
+    }
+
+    new Setting(containerEl).addButton((b) =>
+      b.setButtonText(t.provodAddModel).setCta().onClick(async () => {
+        const id = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        entries.push({ id, name: `${t.provodDefaultName} ${entries.length + 1}`, model: "", apiKey: "" });
+        if (!this.plugin.settings.provodActiveId) this.plugin.settings.provodActiveId = id;
+        await this.plugin.saveSettings();
+        this.display();
+      }));
+  }
+
+  private provodEntryLabel(e: ProvodEntry): string {
+    return [e.name, e.model].filter(Boolean).join(" · ") || "Provod";
   }
 
   private addSection(container: HTMLElement, title: string): void {

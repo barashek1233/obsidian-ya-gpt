@@ -1,7 +1,7 @@
 import { App, ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, setIcon, Editor, MarkdownView } from "obsidian";
 import type YaGptPlugin from "../main";
 import { AIMessage as ChatMessage } from "../api/types";
-import { createAIClient } from "../api/factory";
+import { createAIClient, getActiveProvodEntry } from "../api/factory";
 import { VaultSearch } from "../vault/VaultSearch";
 import { getT } from "../i18n";
 
@@ -18,6 +18,7 @@ interface StoredMessage {
 export class ChatView extends ItemView {
   plugin: YaGptPlugin;
   private messages: StoredMessage[] = [];
+  private loadedHistoryKey: string | null = null;
   private abortController: AbortController | null = null;
   private isLoading = false;
   private vaultSearch: VaultSearch;
@@ -53,11 +54,21 @@ export class ChatView extends ItemView {
 
   onOpen(): Promise<void> {
     this.buildUI();
+    this.loadedHistoryKey = this.historyKey();
     if (this.plugin.settings.saveHistory) {
       this.loadHistory();
     }
     this.scrollToBottom();
     return Promise.resolve();
+  }
+
+  // У Provod каждая запись (модель+ключ) хранит историю отдельно
+  private historyKey(): string {
+    const s = this.plugin.settings;
+    if (s.provider === "provod" && s.provodActiveId) {
+      return `ya-gpt-history:provod:${s.provodActiveId}`;
+    }
+    return "ya-gpt-history";
   }
 
   private get t() { return getT(); }
@@ -238,12 +249,14 @@ export class ChatView extends ItemView {
 
   private updateModelBadge(): void {
     const p = this.plugin.settings.provider;
+    const provodEntry = p === "provod" ? getActiveProvodEntry(this.plugin.settings) : null;
     const badges: Record<string, string> = {
       yandex: this.plugin.settings.modelId.replace("yandexgpt", "YaGPT").replace("-lite", " Lite").replace("-32k", " 32k"),
       groq: this.plugin.settings.groqModel.split("-").slice(0, 3).join(" "),
       openai: this.plugin.settings.openaiModel,
       anthropic: this.plugin.settings.anthropicModel.split("-").slice(0, 2).join(" "),
       gigachat: this.plugin.settings.gigachatModel,
+      provod: provodEntry ? (provodEntry.model || provodEntry.name) : "—",
     };
     this.modelBadge.setText(badges[p] || p);
   }
@@ -740,11 +753,11 @@ export class ChatView extends ItemView {
 
   private saveHistory(): void {
     const data = this.messages.slice(-50); // keep last 50
-    this.app.saveLocalStorage("ya-gpt-history", JSON.stringify(data));
+    this.app.saveLocalStorage(this.historyKey(), JSON.stringify(data));
   }
 
   private loadHistory(): void {
-    const raw = this.app.loadLocalStorage("ya-gpt-history");
+    const raw = this.app.loadLocalStorage(this.historyKey());
     if (!raw) return;
     try {
       const data: StoredMessage[] = JSON.parse(raw);
@@ -762,6 +775,21 @@ export class ChatView extends ItemView {
   // Called from plugin when settings change
   refreshSettings(): void {
     this.updateModelBadge();
+    // Смена активной сессии (другой провайдер или другая запись Provod) —
+    // показываем историю новой сессии вместо текущей
+    const key = this.historyKey();
+    if (key !== this.loadedHistoryKey) {
+      this.loadedHistoryKey = key;
+      this.messages = [];
+      this.messagesContainer.empty();
+      if (this.plugin.settings.saveHistory) {
+        this.loadHistory();
+      }
+      if (this.messages.length === 0) {
+        this.renderWelcome();
+      }
+      this.scrollToBottom();
+    }
   }
 
   // Set inline edit context from editor selection

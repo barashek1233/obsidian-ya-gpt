@@ -134,6 +134,23 @@ export default {
   gigachatAuthKeyLabel: "Authorization key",
   gigachatAuthKeyDesc: "Key from the authorization data section of your project at developers.sber.ru",
 
+  // Provod
+  sectionProvod: "🧭 Provod API",
+  provodInfo: "Provod.ai — unified access to multiple models via an OpenAI-compatible API. Add a model with its own API key; each model+key pair gets its own chat session. The Test button validates the key and loads the list of available models.",
+  provodLink: "→ Create an API key at app.provod.ai/api-keys",
+  provodEmpty: "The list is empty — click “Add model”.",
+  provodActiveModel: "Active model",
+  provodActiveModelDesc: "Used in chat. Each model's history is stored separately and switches along with it.",
+  provodAddModel: "Add model",
+  provodDefaultName: "Model",
+  provodNamePlaceholder: "Name",
+  provodModelPlaceholder: "Model ID",
+  provodKeyPlaceholder: "API key (sk_...)",
+  provodKeyNotSet: "API key is not set",
+  provodDelete: "Delete",
+  provodModelsLoaded: (n: number) => `✅ Key works, models available: ${n}`,
+  provodKeyMask: (p: string) => `Key: ${p}…`,
+
   // System prompt default
   defaultSystemPrompt: "You are a smart and helpful assistant. Answer in English by default. Be precise, structured, and help the user work effectively with their notes.",
 
