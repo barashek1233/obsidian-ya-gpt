@@ -1,6 +1,10 @@
 # AI Chat for Obsidian
 
-A powerful Obsidian plugin with multi-provider AI support: **Yandex AI Studio**, **Groq (free)**, **OpenAI**, **Anthropic Claude**, **GigaChat (Sber)**.
+A powerful Obsidian plugin with multi-provider AI support: **Yandex AI Studio**, **Groq (free)**, **OpenAI**, **Anthropic Claude**, **GigaChat (Sber)**, **Provod API**.
+
+> ## Changelog (2026-11)
+> - **Provod API** — новый провайдер (OpenAI-совместимый, `api.provod.ai`). В настройках можно завести несколько записей «модель + свой API-ключ»: добавлять/удалять, проверять ключ кнопкой (загружает список моделей из каталога), выбирать активную. **Для каждой записи — своя сессия чата** (история не смешивается). Работает на всех платформах, включая Android (публичный сертификат Let's Encrypt).
+> - **GigaChat — починен**: новый эндпоинт `api.giga.chat` (вместо устаревшего `gigachat.devices.sberbank.ru`), актуальные модели GigaChat-2/3, авто-обновление устаревших названий моделей в сохранённых настройках. Сертификаты GigaChat выпущены Минцифры и не доверяются системами по умолчанию — плагин встроил корневой CA и проверяет цепочку корректно (без отключения верификации) через Node-транспорт. **Важно: GigaChat работает только на ПК** (Windows/Linux/macOS). На Android штатными средствами это не решается: приложения не доверяют пользовательским CA без root, поэтому на телефоне используйте Groq/Provod/OpenAI.
 
 ---
 
