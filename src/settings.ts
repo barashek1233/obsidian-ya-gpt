@@ -539,6 +539,17 @@ class QwenDeviceModal extends Modal {
           }
           window.open(url);
         };
+        const urlInput = contentEl.createEl("input", { type: "text", cls: "yagpt-qwen-url" });
+        urlInput.value = device.verification_uri_complete;
+        urlInput.style.width = "100%";
+        urlInput.style.margin = "6px 0";
+        urlInput.onclick = () => urlInput.select();
+        const copyUrlBtn = contentEl.createEl("button", { text: t.qwenCopyLink });
+        copyUrlBtn.onclick = async () => {
+          await navigator.clipboard.writeText(urlInput.value);
+          copyUrlBtn.setText(t.msgCopied);
+          setTimeout(() => copyUrlBtn.setText(t.qwenCopyLink), 1500);
+        };
         copyBtn.onclick = () => void navigator.clipboard.writeText(device!.user_code);
         statusEl.setText(t.qwenStepsHint);
         let intervalMs = Math.max(2, device.interval || 5) * 1000;
