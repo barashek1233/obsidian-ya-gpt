@@ -24,33 +24,43 @@ export class OpenAICompatClient implements AIClient {
 
   async complete(messages: AIMessage[]): Promise<AIResponse> {
     const key = typeof this.apiKey === "function" ? await this.apiKey() : this.apiKey;
-    const response = await requestUrl({
-      url: `${this.baseUrl}/chat/completions`,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model: this.model,
-        messages: messages.map((m) => ({ role: m.role, content: m.content })),
-        temperature: this.temperature,
-        max_tokens: this.maxTokens,
-      }),
-      throw: false,
+    const body = JSON.stringify({
+      model: this.model,
+      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      temperature: this.temperature,
+      max_tokens: this.maxTokens,
+      stream: false,
     });
-
-    if (response.status !== 200) {
-      const err = response.json;
-      throw new Error(`Ошибка API (${response.status}): ${err?.error?.message || JSON.stringify(err)}`);
+    let lastErr = "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await requestUrl({
+        url: `${this.baseUrl}/chat/completions`,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body,
+        throw: false,
+      });
+      const text = response.text || "";
+      let data: any = null;
+      try { data = JSON.parse(text); } catch { data = null; }
+      if (response.status === 200 && data !== null) {
+        return {
+          text: data.choices[0].message.content,
+          inputTokens: data.usage?.prompt_tokens || 0,
+          outputTokens: data.usage?.completion_tokens || 0,
+        };
+      }
+      const looksHtml = /^\s*</.test(text);
+      lastErr = data?.error?.message || data?.message ||
+        (looksHtml ? `шлюз вернул HTML (таймаут/WAF), статус ${response.status}` : text.slice(0, 200));
+      if (response.status < 500) break; // no retry on 4xx
+      await new Promise((r) => setTimeout(r, 1500));
     }
-
-    const data = response.json;
-    return {
-      text: data.choices[0].message.content,
-      inputTokens: data.usage?.prompt_tokens || 0,
-      outputTokens: data.usage?.completion_tokens || 0,
-    };
+    throw new Error(`Ошибка API: ${lastErr}`);
   }
 
   async *completeStream(messages: AIMessage[]): AsyncGenerator<string> {
