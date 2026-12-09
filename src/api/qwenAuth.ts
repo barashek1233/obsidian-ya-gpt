@@ -34,6 +34,17 @@ function uuid(): string {
   });
 }
 
+// qwen-code строит страницу подтверждения сам (oauth-config.ts: getQwenSubscriptionAuthorizationUrl),
+// verification_uri из ответа API уводит в обычный чат.
+export function qwenAuthorizeUrl(device: QwenDevice): string {
+  const u = new URL("https://chat.qwen.ai/authorize");
+  u.searchParams.set("user_code", device.user_code);
+  u.searchParams.set("client", "cli");
+  u.searchParams.set("entry", "qwen_code");
+  u.searchParams.set("paywallScene", "cli");
+  return u.toString();
+}
+
 function formHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/x-www-form-urlencoded",

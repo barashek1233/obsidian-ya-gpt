@@ -3,7 +3,7 @@ import type YaGptPlugin from "./main";
 import { YANDEX_MODELS } from "./api/YandexAI";
 import { GROQ_MODELS, OPENAI_MODELS, ANTHROPIC_MODELS, GIGACHAT_MODELS, AIProvider, PROVIDER_NAMES, PROVOD_BASE_URL, ProvodEntry } from "./api/types";
 import { createAIClient } from "./api/factory";
-import { qwenDeviceStart, qwenExchangeOnce, qwenFetchProfileAndModels, qwenFetchModels, qwenLoad, qwenLogout, qwenStore, QwenDevice } from "./api/qwenAuth";
+import { qwenDeviceStart, qwenExchangeOnce, qwenFetchProfileAndModels, qwenFetchModels, qwenLoad, qwenLogout, qwenStore, qwenAuthorizeUrl, QwenDevice } from "./api/qwenAuth";
 import { getT } from "./i18n";
 
 export interface YaGptSettings {
@@ -527,20 +527,20 @@ class QwenDeviceModal extends Modal {
         device = await qwenDeviceStart();
         if (this.cancelled) return;
         codeEl.setText(device.user_code);
+        const link = qwenAuthorizeUrl(device);
         openBtn.onclick = () => {
-          const url = device!.verification_uri_complete;
           if (Platform.isDesktop) {
             try {
               // eslint-disable-next-line @typescript-eslint/no-var-requires
               const { shell } = require("electron") as { shell: { openExternal: (u: string) => void } };
-              shell.openExternal(url);
+              shell.openExternal(link);
               return;
             } catch { /* падаем в window.open */ }
           }
-          window.open(url);
+          window.open(link);
         };
         const urlInput = contentEl.createEl("input", { type: "text", cls: "yagpt-qwen-url" });
-        urlInput.value = device.verification_uri_complete;
+        urlInput.value = link;
         urlInput.style.width = "100%";
         urlInput.style.margin = "6px 0";
         urlInput.onclick = () => urlInput.select();
