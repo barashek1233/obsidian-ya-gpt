@@ -2,14 +2,14 @@ import { requestUrl } from "obsidian";
 import { AIClient, AIMessage, AIResponse } from "./types";
 
 export class OpenAICompatClient implements AIClient {
-  private apiKey: string;
+  private apiKey: string | (() => Promise<string>);
   private baseUrl: string;
   private model: string;
   private temperature: number;
   private maxTokens: number;
 
   constructor(opts: {
-    apiKey: string;
+    apiKey: string | (() => Promise<string>);
     baseUrl: string;
     model: string;
     temperature: number;
@@ -23,12 +23,13 @@ export class OpenAICompatClient implements AIClient {
   }
 
   async complete(messages: AIMessage[]): Promise<AIResponse> {
+    const key = typeof this.apiKey === "function" ? await this.apiKey() : this.apiKey;
     const response = await requestUrl({
       url: `${this.baseUrl}/chat/completions`,
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${this.apiKey}`,
+        Authorization: `Bearer ${key}`,
       },
       body: JSON.stringify({
         model: this.model,

@@ -257,6 +257,7 @@ export class ChatView extends ItemView {
       anthropic: this.plugin.settings.anthropicModel.split("-").slice(0, 2).join(" "),
       gigachat: this.plugin.settings.gigachatModel,
       provod: provodEntry ? (provodEntry.model || provodEntry.name) : "—",
+      qwen: this.plugin.settings.qwenModel,
     };
     this.modelBadge.setText(badges[p] || p);
   }
@@ -292,7 +293,7 @@ export class ChatView extends ItemView {
       }
       const { messages: apiMessages, sources } = await this.buildApiMessages();
       this.showStatus("");
-      const client = createAIClient(this.plugin.settings);
+      const client = createAIClient(this.plugin.settings, this.app);
       this.abortController = new AbortController();
 
       const assistantMsg: StoredMessage = { role: "assistant", content: "", timestamp: Date.now(), sources };

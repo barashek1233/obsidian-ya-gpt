@@ -1,8 +1,9 @@
-import { App, PluginSettingTab, Setting, Notice, requestUrl } from "obsidian";
+import { App, Modal, Notice, PluginSettingTab, Setting, requestUrl } from "obsidian";
 import type YaGptPlugin from "./main";
 import { YANDEX_MODELS } from "./api/YandexAI";
 import { GROQ_MODELS, OPENAI_MODELS, ANTHROPIC_MODELS, GIGACHAT_MODELS, AIProvider, PROVIDER_NAMES, PROVOD_BASE_URL, ProvodEntry } from "./api/types";
 import { createAIClient } from "./api/factory";
+import { qwenDeviceStart, qwenExchangeOnce, qwenFetchProfileAndModels, qwenFetchModels, qwenLoad, qwenLogout, qwenStore, QwenDevice } from "./api/qwenAuth";
 import { getT } from "./i18n";
 
 export interface YaGptSettings {
@@ -28,6 +29,8 @@ export interface YaGptSettings {
   // Provod
   provodEntries: ProvodEntry[];
   provodActiveId: string;
+  // Qwen (подписка)
+  qwenModel: string;
   // Common
   temperature: number;
   maxTokens: number;
@@ -61,6 +64,7 @@ export const DEFAULT_SETTINGS: YaGptSettings = {
   gigachatModel: "GigaChat-2",
   provodEntries: [],
   provodActiveId: "",
+  qwenModel: "qwen3.8-max",
   temperature: 0.6,
   maxTokens: 2000,
   systemPrompt: "Ты умный и полезный ассистент. Отвечай на русском языке, если не сказано иначе. Будь точным, структурированным и помогай пользователю эффективно работать с заметками.",
@@ -117,6 +121,7 @@ export class YaGptSettingTab extends PluginSettingTab {
       case "anthropic": this.renderAnthropicSettings(containerEl); break;
       case "gigachat":  this.renderGigaChatSettings(containerEl); break;
       case "provod":    this.renderProvodSettings(containerEl); break;
+      case "qwen":      this.renderQwenSettings(containerEl); break;
     }
 
     // Common settings
@@ -168,7 +173,7 @@ export class YaGptSettingTab extends PluginSettingTab {
     }).addButton((b) => b.setButtonText(t.btnTest).onClick(async () => {
       b.setButtonText(t.btnTesting); b.setDisabled(true);
       try {
-        await createAIClient(this.plugin.settings).complete([{ role: "user", content: "Hi" }]);
+        await createAIClient(this.plugin.settings, this.app).complete([{ role: "user", content: "Hi" }]);
         new Notice(t.testSuccess("Yandex"));
       } catch (e) { new Notice(`❌ ${e.message}`); }
       finally { b.setButtonText(t.btnTest); b.setDisabled(false); }
@@ -198,7 +203,7 @@ export class YaGptSettingTab extends PluginSettingTab {
     }).addButton((b) => b.setButtonText(t.btnTest).onClick(async () => {
       b.setButtonText(t.btnTesting); b.setDisabled(true);
       try {
-        await createAIClient(this.plugin.settings).complete([{ role: "user", content: "Hi" }]);
+        await createAIClient(this.plugin.settings, this.app).complete([{ role: "user", content: "Hi" }]);
         new Notice(t.testSuccess("Groq"));
       } catch (e) { new Notice(`❌ ${e.message}`); }
       finally { b.setButtonText(t.btnTest); b.setDisabled(false); }
@@ -222,7 +227,7 @@ export class YaGptSettingTab extends PluginSettingTab {
     }).addButton((b) => b.setButtonText(t.btnTest).onClick(async () => {
       b.setButtonText(t.btnTesting); b.setDisabled(true);
       try {
-        await createAIClient(this.plugin.settings).complete([{ role: "user", content: "Hi" }]);
+        await createAIClient(this.plugin.settings, this.app).complete([{ role: "user", content: "Hi" }]);
         new Notice(t.testSuccess("OpenAI"));
       } catch (e) { new Notice(`❌ ${e.message}`); }
       finally { b.setButtonText(t.btnTest); b.setDisabled(false); }
@@ -249,7 +254,7 @@ export class YaGptSettingTab extends PluginSettingTab {
     }).addButton((b) => b.setButtonText(t.btnTest).onClick(async () => {
       b.setButtonText(t.btnTesting); b.setDisabled(true);
       try {
-        await createAIClient(this.plugin.settings).complete([{ role: "user", content: "Hi" }]);
+        await createAIClient(this.plugin.settings, this.app).complete([{ role: "user", content: "Hi" }]);
         new Notice(t.testSuccess("Anthropic"));
       } catch (e) { new Notice(`❌ ${e.message}`); }
       finally { b.setButtonText(t.btnTest); b.setDisabled(false); }
@@ -284,7 +289,7 @@ export class YaGptSettingTab extends PluginSettingTab {
       }).addButton((b) => b.setButtonText(t.btnTest).onClick(async () => {
         b.setButtonText(t.btnTesting); b.setDisabled(true);
         try {
-          await createAIClient(this.plugin.settings).complete([{ role: "user", content: "Привет" }]);
+          await createAIClient(this.plugin.settings, this.app).complete([{ role: "user", content: "Привет" }]);
           new Notice(t.testSuccess("GigaChat"));
         } catch (e) { new Notice(`❌ ${e.message}`); }
         finally { b.setButtonText(t.btnTest); b.setDisabled(false); }
@@ -418,7 +423,139 @@ export class YaGptSettingTab extends PluginSettingTab {
     return [e.name, e.model].filter(Boolean).join(" · ") || "Provod";
   }
 
+  private renderQwenSettings(containerEl: HTMLElement): void {
+    const t = getT();
+    this.addSection(containerEl, t.sectionQwen);
+    const info = containerEl.createDiv("yagpt-settings-info");
+    info.createEl("p", { text: t.qwenInfo });
+
+    const tokens = qwenLoad(this.app);
+
+    if (!tokens) {
+      new Setting(containerEl)
+        .setName(t.qwenAccount)
+        .setDesc(t.qwenNotConnected)
+        .addButton((b) => b.setButtonText(t.qwenConnect).setCta().onClick(() => {
+          new QwenDeviceModal(this.app, async (tk) => {
+            qwenStore(this.app, tk);
+            new Notice(t.qwenConnected(tk.email || tk.name || ""));
+            if (this.plugin.settings.provider !== "qwen") {
+              this.plugin.settings.provider = "qwen";
+            }
+            if (!tk.models?.length || !tk.models.includes(this.plugin.settings.qwenModel)) {
+              if (tk.models?.length) this.plugin.settings.qwenModel = tk.models[0];
+            }
+            await this.plugin.saveSettings();
+            this.display();
+          }).open();
+        }));
+      return;
+    }
+
+    const exp = new Date(tokens.expiry).toLocaleString();
+    new Setting(containerEl)
+      .setName(t.qwenAccount)
+      .setDesc(`${tokens.email || tokens.name || "Qwen"}${tokens.member_type ? ` · ${tokens.member_type}` : ""} · ${t.qwenTokenUntil(exp)}`)
+      .addButton((b) => b.setButtonText(t.qwenRefreshModels).onClick(async () => {
+        b.setButtonText("…");
+        try {
+          const models = await qwenFetchModels(tokens.access_token);
+          if (models.length) {
+            qwenStore(this.app, { ...tokens, models });
+            new Notice(t.qwenModelsLoaded(models.length));
+            this.display();
+          } else new Notice(t.qwenModelsNone);
+        } finally { b.setButtonText(t.qwenRefreshModels); }
+      }))
+      .addButton((b) => b.setButtonText(t.qwenDisconnect).onClick(() => {
+        qwenLogout(this.app);
+        this.display();
+      }));
+
+    const modelOptions = tokens.models?.length ? tokens.models : [this.plugin.settings.qwenModel];
+    new Setting(containerEl).setName(t.settingModel)
+      .setDesc(t.qwenModelDesc)
+      .addDropdown((d) => {
+        for (const m of modelOptions) d.addOption(m, m);
+        if (!modelOptions.includes(this.plugin.settings.qwenModel)) {
+          d.addOption(this.plugin.settings.qwenModel, this.plugin.settings.qwenModel);
+        }
+        d.setValue(this.plugin.settings.qwenModel)
+          .onChange(async (v) => { this.plugin.settings.qwenModel = v; await this.plugin.saveSettings(); });
+      });
+
+    new Setting(containerEl).setName(t.btnTest)
+      .addButton((b) => b.setButtonText(t.btnTest).onClick(async () => {
+        b.setButtonText(t.btnTesting); b.setDisabled(true);
+        try {
+          await createAIClient(this.plugin.settings, this.app).complete([{ role: "user", content: "Привет" }]);
+          new Notice(t.testSuccess("Qwen"));
+        } catch (e) { new Notice(`❌ ${e.message}`); }
+        finally { b.setButtonText(t.btnTest); b.setDisabled(false); }
+      }));
+  }
+
   private addSection(container: HTMLElement, title: string): void {
     new Setting(container).setName(title).setHeading();
+  }
+}
+
+class QwenDeviceModal extends Modal {
+  private onDone: (tk: ReturnType<typeof qwenLoad> & object) => void;
+  private cancelled = false;
+  private timer: number | null = null;
+
+  constructor(app: App, onDone: (tk: NonNullable<ReturnType<typeof qwenLoad>>) => void) {
+    super(app);
+    this.onDone = onDone as any;
+  }
+
+  onOpen(): void {
+    const t = getT();
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h3", { text: t.qwenConnect });
+    const codeEl = contentEl.createEl("div", { text: t.qwenWaitingCode, cls: "yagpt-qwen-code" });
+    const statusEl = contentEl.createEl("p", { text: "…" });
+    const openBtn = contentEl.createEl("button", { text: t.qwenOpenBrowser, cls: "mod-cta" });
+    openBtn.style.marginRight = "8px";
+    const copyBtn = contentEl.createEl("button", { text: t.qwenCopyCode });
+    let device: QwenDevice | null = null;
+
+    void (async () => {
+      try {
+        device = await qwenDeviceStart();
+        if (this.cancelled) return;
+        codeEl.setText(device.user_code);
+        openBtn.onclick = () => window.open(device!.verification_uri_complete, "_blank");
+        copyBtn.onclick = () => void navigator.clipboard.writeText(device!.user_code);
+        statusEl.setText(t.qwenStepsHint);
+        let intervalMs = Math.max(2, device.interval || 5) * 1000;
+        const deadline = Date.now() + (device.expires_in || 600) * 1000;
+        const poll = async (): Promise<void> => {
+          if (this.cancelled || !device) return;
+          if (Date.now() > deadline) { statusEl.setText(t.qwenExpired); return; }
+          const res = await qwenExchangeOnce(device.device_code);
+          if (this.cancelled) return;
+          if (res.status === "ok") {
+            statusEl.setText(t.qwenLoadingProfile);
+            const tk = await qwenFetchProfileAndModels(res.tokens);
+            if (!this.cancelled) { this.close(); this.onDone(tk); }
+            return;
+          }
+          if (res.status === "slow") intervalMs = res.interval * 1000;
+          if (res.status === "error") { statusEl.setText(`${t.qwenFail}: ${res.code}`); return; }
+          this.timer = window.setTimeout(poll, intervalMs);
+        };
+        this.timer = window.setTimeout(poll, intervalMs);
+      } catch (e) {
+        if (!this.cancelled) statusEl.setText(`${t.qwenFail}: ${e.message}`);
+      }
+    })();
+  }
+
+  onClose(): void {
+    this.cancelled = true;
+    if (this.timer !== null) window.clearTimeout(this.timer);
   }
 }

@@ -1,8 +1,10 @@
 import { AIClient, PROVOD_BASE_URL, ProvodEntry } from "./types";
+import type { App } from "obsidian";
 import { YandexAIClient } from "./YandexAI";
 import { OpenAICompatClient } from "./OpenAICompatClient";
 import { AnthropicClient } from "./AnthropicClient";
 import { GigaChatClient } from "./GigaChatClient";
+import { qwenAccessToken, QWEN_API_BASE } from "./qwenAuth";
 import type { YaGptSettings } from "../settings";
 
 export function getActiveProvodEntry(settings: YaGptSettings): ProvodEntry | null {
@@ -10,7 +12,7 @@ export function getActiveProvodEntry(settings: YaGptSettings): ProvodEntry | nul
   return entries.find((e) => e.id === settings.provodActiveId) ?? null;
 }
 
-export function createAIClient(settings: YaGptSettings): AIClient {
+export function createAIClient(settings: YaGptSettings, app?: App): AIClient {
   switch (settings.provider) {
     case "groq":
       return new OpenAICompatClient({
@@ -55,6 +57,17 @@ export function createAIClient(settings: YaGptSettings): AIClient {
         apiKey: entry.apiKey,
         baseUrl: PROVOD_BASE_URL,
         model: entry.model,
+        temperature: settings.temperature,
+        maxTokens: settings.maxTokens,
+      });
+    }
+
+    case "qwen": {
+      if (!app) throw new Error("Qwen: внутренняя ошибка (нет App).");
+      return new OpenAICompatClient({
+        apiKey: () => qwenAccessToken(app),
+        baseUrl: QWEN_API_BASE,
+        model: settings.qwenModel,
         temperature: settings.temperature,
         maxTokens: settings.maxTokens,
       });

@@ -1015,3 +1015,5 @@
 .is-mobile .yagpt-input-hint {
   display: none; /* не нужна подсказка про Ctrl+Enter */
 }
+
+.yagpt-qwen-code{font-family:monospace;font-size:1.6em;letter-spacing:.1em;margin:.4em 0;text-align:center}

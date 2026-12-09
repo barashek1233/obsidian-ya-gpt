@@ -14,7 +14,7 @@ export interface AIClient {
   completeStream(messages: AIMessage[]): AsyncGenerator<string>;
 }
 
-export type AIProvider = "yandex" | "groq" | "openai" | "anthropic" | "gigachat" | "provod";
+export type AIProvider = "yandex" | "groq" | "openai" | "anthropic" | "gigachat" | "provod" | "qwen";
 
 export const PROVIDER_NAMES: Record<AIProvider, string> = {
   yandex: "Яндекс AI Studio",
@@ -23,6 +23,7 @@ export const PROVIDER_NAMES: Record<AIProvider, string> = {
   anthropic: "Anthropic Claude",
   gigachat: "GigaChat (Сбер)",
   provod: "Provod API",
+  qwen: "Qwen (подписка)",
 };
 
 export const PROVOD_BASE_URL = "https://api.provod.ai/v1";

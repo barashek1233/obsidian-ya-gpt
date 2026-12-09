@@ -151,6 +151,27 @@ export default {
   provodModelsLoaded: (n: number) => `✅ Key works, models available: ${n}`,
   provodKeyMask: (p: string) => `Key: ${p}…`,
 
+  // Qwen (subscription)
+  sectionQwen: "🌏 Qwen (subscription)",
+  qwenInfo: "Works with a Qwen subscription via account OAuth login (same flow as Qwen Code CLI). The token is stored on this device only. The model is picked from your subscription catalog and consumed by plan limits, not per-token money. On phones: the browser opens during connect — approve the code in your Qwen account.",
+  qwenAccount: "Qwen account",
+  qwenNotConnected: "Account not connected",
+  qwenConnect: "Connect Qwen account",
+  qwenDisconnect: "Disconnect",
+  qwenRefreshModels: "Refresh models",
+  qwenModelsLoaded: (n: number) => `Models loaded: ${n}`,
+  qwenModelsNone: "Could not fetch model list",
+  qwenTokenUntil: (d: string) => `session until ${d}`,
+  qwenWaitingCode: "Getting code…",
+  qwenOpenBrowser: "Open sign-in page",
+  qwenCopyCode: "Copy code",
+  qwenStepsHint: "1) “Open sign-in page” → log into your Qwen account 2) confirm the code and press Allow 3) this dialog closes on its own",
+  qwenExpired: "Code expired — close and reopen the dialog",
+  qwenLoadingProfile: "Connected! Loading profile and models…",
+  qwenFail: "Connect failed",
+  qwenConnected: (who: string) => `✅ Qwen connected${who ? `: ${who}` : ""}`,
+  qwenModelDesc: "Models come from your subscription catalog (“Refresh models”).",
+
   // System prompt default
   defaultSystemPrompt: "You are a smart and helpful assistant. Answer in English by default. Be precise, structured, and help the user work effectively with their notes.",
 
