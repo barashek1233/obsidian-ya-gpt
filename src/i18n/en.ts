@@ -179,4 +179,24 @@ export default {
   // Vault context prompt
   vaultContextPrompt: "⚠️ IMPORTANT: Below are real notes from the user's Obsidian Vault. You HAVE access to this data right now — it is already here in this message. NEVER say you don't have access to the notes. Each note includes creation and modification dates — use them to answer questions like \"what did I write on April 12th\". The path shows folder/name. Notes:",
   vaultDateMeta: (created: string, modified: string) => `Created: ${created} · Modified: ${modified}`,
+
+  // Projects / multi-chat
+  chatListTitle: "AI Projects",
+  newProject: "New project",
+  createProjectHere: "Create AI project",
+  projectCreated: (n: string) => `Project “${n}” created`,
+  projectName: "Project name",
+  projectFolder: "Project folder",
+  projectFolderDesc: "Pick an existing folder or create a new one",
+  createNewFolder: "— create new folder —",
+  create: "Create",
+  save: "Save",
+  rename: "Rename",
+  delete: "Delete",
+  newChat: "New chat",
+  newChatTitle: "New chat",
+  migratedChat: "Legacy chat",
+  noProject: "No project",
+  emptyChats: "No chats yet",
+  projectContextPrompt: (f: string) => `⚠️ Below are materials of project “${f}”. Use them as context in your answers.`,
 } as const;

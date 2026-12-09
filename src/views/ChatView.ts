@@ -1,24 +1,21 @@
-import { App, ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, setIcon, Editor, MarkdownView } from "obsidian";
+import { App, ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, setIcon, Editor, MarkdownView, TFile } from "obsidian";
 import type YaGptPlugin from "../main";
 import { AIMessage as ChatMessage } from "../api/types";
 import { createAIClient, getActiveProvodEntry } from "../api/factory";
 import { VaultSearch } from "../vault/VaultSearch";
 import { getT } from "../i18n";
+import {
+  StoredMessage, readChat, writeChat, createChat, chatsDirFor, chatMeta,
+  listChats, listProjects, projectContextFiles,
+} from "../projects/ChatStore";
+import { CHAT_LIST_VIEW_TYPE } from "./ChatListView";
 
 export const CHAT_VIEW_TYPE = "ya-gpt-chat";
-
-interface StoredMessage {
-  role: "user" | "assistant";
-  content: string;
-  timestamp: number;
-  error?: boolean;
-  sources?: string[]; // file paths used as context
-}
 
 export class ChatView extends ItemView {
   plugin: YaGptPlugin;
   private messages: StoredMessage[] = [];
-  private loadedHistoryKey: string | null = null;
+  private chatFile: TFile | null = null;
   private abortController: AbortController | null = null;
   private isLoading = false;
   private vaultSearch: VaultSearch;
@@ -33,6 +30,8 @@ export class ChatView extends ItemView {
   private stopBtn: HTMLButtonElement;
   private statusBar: HTMLElement;
   private modelBadge: HTMLElement;
+  private chatTitleEl: HTMLElement;
+  private projectLabelEl: HTMLElement;
 
   constructor(leaf: WorkspaceLeaf, plugin: YaGptPlugin) {
     super(leaf);
@@ -54,21 +53,80 @@ export class ChatView extends ItemView {
 
   onOpen(): Promise<void> {
     this.buildUI();
-    this.loadedHistoryKey = this.historyKey();
-    if (this.plugin.settings.saveHistory) {
-      this.loadHistory();
-    }
-    this.scrollToBottom();
+    void this.initChat();
     return Promise.resolve();
   }
 
-  // У Provod каждая запись (модель+ключ) хранит историю отдельно
-  private historyKey(): string {
-    const s = this.plugin.settings;
-    if (s.provider === "provod" && s.provodActiveId) {
-      return `ya-gpt-history:provod:${s.provodActiveId}`;
+  private async initChat(): Promise<void> {
+    // migrate legacy single-chat localStorage into a file once
+    const legacy = this.app.loadLocalStorage("ya-gpt-history");
+    if (legacy) {
+      try {
+        const data: StoredMessage[] = JSON.parse(legacy);
+        if (data.length) {
+          const now = Date.now();
+          const f = await createChat(this.app, chatsDirFor(""), {
+            title: this.t.migratedChat, project: "", provider: this.plugin.settings.provider,
+            model: "", created: now, updated: now,
+          });
+          await writeChat(this.app, f, chatMeta(this.app, f), data);
+        }
+      } catch { /* ignore */ }
+      this.app.saveLocalStorage("ya-gpt-history", "");
     }
-    return "ya-gpt-history";
+    const active = this.plugin.activeChatPath
+      ? this.app.vault.getAbstractFileByPath(this.plugin.activeChatPath)
+      : null;
+    if (active instanceof TFile) { await this.openChat(active); return; }
+    // else open most recent chat across all projects
+    let newest: TFile | null = null; let newestTs = -1;
+    const dirs = ["", ...listProjects(this.app).map((p) => p.folder)];
+    for (const d of dirs) {
+      for (const f of listChats(this.app, chatsDirFor(d))) {
+        const ts = chatMeta(this.app, f).updated;
+        if (ts > newestTs) { newestTs = ts; newest = f; }
+      }
+    }
+    if (newest) await this.openChat(newest);
+    else { this.messages = []; this.renderWelcome(); this.updateChatHeader(); }
+  }
+
+  async openChat(f: TFile): Promise<void> {
+    const doc = await readChat(this.app, f);
+    this.chatFile = f;
+    this.plugin.activeChatPath = f.path;
+    this.messages = doc.messages;
+    this.messagesContainer.empty();
+    if (this.messages.length === 0) this.renderWelcome();
+    else for (const m of this.messages) this.renderMessage(m);
+    this.updateChatHeader();
+    this.scrollToBottom();
+  }
+
+  async newChat(): Promise<void> {
+    const folder = this.currentProjectFolder();
+    const now = Date.now();
+    const f = await createChat(this.app, chatsDirFor(folder), {
+      title: this.t.newChatTitle, project: folder, provider: this.plugin.settings.provider,
+      model: "", created: now, updated: now,
+    });
+    await this.openChat(f);
+    this.plugin.refreshChatList();
+  }
+
+  private currentProjectFolder(): string {
+    if (!this.chatFile) return "";
+    const grand = this.chatFile.parent?.parent;
+    return grand && grand.path !== "/" ? grand.path : (this.chatFile.parent?.path === ".ai-chats" ? "" : (grand?.path ?? ""));
+  }
+
+  private updateChatHeader(): void {
+    if (!this.chatTitleEl) return;
+    const meta = this.chatFile ? chatMeta(this.app, this.chatFile) : null;
+    this.chatTitleEl.setText(meta ? meta.title : this.t.newChatTitle);
+    const folder = this.currentProjectFolder();
+    const proj = listProjects(this.app).find((p) => p.folder === folder);
+    this.projectLabelEl.setText(proj ? proj.name : this.t.noProject);
   }
 
   private get t() { return getT(); }
@@ -91,11 +149,20 @@ export class ChatView extends ItemView {
     logo.createEl("span", { text: "Я", cls: "yagpt-logo-letter" });
 
     const titleBlock = headerLeft.createDiv("yagpt-header-title-block");
-    titleBlock.createEl("span", { text: "Smart vault chat", cls: "yagpt-header-title" });
+    this.projectLabelEl = titleBlock.createEl("span", { text: "", cls: "yagpt-project-label" });
+    this.chatTitleEl = titleBlock.createEl("span", { text: "Smart vault chat", cls: "yagpt-header-title" });
     this.modelBadge = titleBlock.createEl("span", { cls: "yagpt-model-badge" });
     this.updateModelBadge();
 
     const headerActions = header.createDiv("yagpt-chat-header-actions");
+
+    // Open projects/chats list
+    const listBtn = headerActions.createEl("button", {
+      cls: "yagpt-icon-btn",
+      attr: { title: this.t.chatListTitle, "aria-label": this.t.chatListTitle },
+    });
+    setIcon(listBtn, "folders");
+    listBtn.addEventListener("click", () => void this.plugin.activateChatList());
 
     // Vault search button
     const vaultBtn = headerActions.createEl("button", {
@@ -141,7 +208,7 @@ export class ChatView extends ItemView {
       attr: { title: this.t.btnNewChat, "aria-label": this.t.btnNewChat },
     });
     setIcon(newChatBtn, "plus");
-    newChatBtn.addEventListener("click", () => this.clearChat());
+    newChatBtn.addEventListener("click", () => void this.newChat());
 
     // Settings button
     const settingsBtn = headerActions.createEl("button", {
@@ -265,6 +332,7 @@ export class ChatView extends ItemView {
   private async handleSend(): Promise<void> {
     const text = this.inputEl.value.trim();
     if (!text || this.isLoading) return;
+    if (!this.chatFile) await this.newChat();
     if (!this.plugin.settings.apiKey && this.plugin.settings.provider === "yandex") {
       new Notice(this.t.errNoApiKey);
       const appWithSetting = this.app as App & { setting: { open: () => void; openTabById: (id: string) => void } };
@@ -338,9 +406,7 @@ export class ChatView extends ItemView {
       }
 
       this.scrollToBottom();
-      if (this.plugin.settings.saveHistory) {
-        this.saveHistory();
-      }
+      this.saveHistory();
     } catch (e) {
       if (e.name === "AbortError") {
         // User stopped generation - that's fine
@@ -375,6 +441,26 @@ export class ChatView extends ItemView {
     let systemText = this.plugin.settings.systemPrompt;
     const lastMsg = this.messages[this.messages.length - 1];
     const userQuery = lastMsg?.role === "user" ? lastMsg.content : "";
+
+    // Project context: markdown files of the active project's folder
+    const projFolder = this.currentProjectFolder();
+    if (projFolder) {
+      const files = projectContextFiles(this.app, projFolder);
+      const parts: string[] = [];
+      let budget = 12000;
+      for (const f of files) {
+        if (budget <= 0) break;
+        const content = await this.app.vault.cachedRead(f);
+        if (!content.trim()) continue;
+        const slice = content.slice(0, Math.min(2000, budget));
+        budget -= slice.length;
+        sources.push(f.path);
+        parts.push(`### ${f.path}\n${slice}`);
+      }
+      if (parts.length) {
+        systemText += `\n\n${this.t.projectContextPrompt(projFolder)}\n\n${parts.join("\n\n---\n\n")}`;
+      }
+    }
 
     // Vault-wide context with relevance + date search
     if (this.plugin.settings.vaultSearchEnabled) {
@@ -601,9 +687,7 @@ export class ChatView extends ItemView {
     this.messages = [];
     this.messagesContainer.empty();
     this.renderWelcome();
-    if (this.plugin.settings.saveHistory) {
-      this.saveHistory();
-    }
+    this.saveHistory();
   }
 
   // Post-process rendered AI content: make note .md refs clickable
@@ -753,44 +837,25 @@ export class ChatView extends ItemView {
   }
 
   private saveHistory(): void {
-    const data = this.messages.slice(-50); // keep last 50
-    this.app.saveLocalStorage(this.historyKey(), JSON.stringify(data));
-  }
-
-  private loadHistory(): void {
-    const raw = this.app.loadLocalStorage(this.historyKey());
-    if (!raw) return;
-    try {
-      const data: StoredMessage[] = JSON.parse(raw);
-      if (data.length === 0) return;
-      this.messages = data;
-      this.messagesContainer.find(".yagpt-welcome")?.remove();
-      for (const msg of this.messages) {
-        this.renderMessage(msg);
-      }
-    } catch {
-      // ignore corrupt history
+    if (!this.chatFile) return;
+    const meta = chatMeta(this.app, this.chatFile);
+    meta.updated = Date.now();
+    meta.provider = this.plugin.settings.provider;
+    // авто-заголовок из первого вопроса
+    if (meta.title === this.t.newChatTitle || meta.title === this.t.migratedChat) {
+      const firstUser = this.messages.find((m) => m.role === "user");
+      if (firstUser) meta.title = firstUser.content.replace(/\s+/g, " ").trim().slice(0, 50) || meta.title;
     }
+    void writeChat(this.app, this.chatFile, meta, this.messages.slice(-200)).then(() => {
+      this.updateChatHeader();
+      this.plugin.refreshChatList();
+    });
   }
 
   // Called from plugin when settings change
   refreshSettings(): void {
     this.updateModelBadge();
-    // Смена активной сессии (другой провайдер или другая запись Provod) —
-    // показываем историю новой сессии вместо текущей
-    const key = this.historyKey();
-    if (key !== this.loadedHistoryKey) {
-      this.loadedHistoryKey = key;
-      this.messages = [];
-      this.messagesContainer.empty();
-      if (this.plugin.settings.saveHistory) {
-        this.loadHistory();
-      }
-      if (this.messages.length === 0) {
-        this.renderWelcome();
-      }
-      this.scrollToBottom();
-    }
+    this.updateChatHeader();
   }
 
   // Set inline edit context from editor selection

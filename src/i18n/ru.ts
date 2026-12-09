@@ -179,4 +179,24 @@ export default {
   // Vault context prompt
   vaultContextPrompt: "⚠️ ВАЖНО: Ниже предоставлены реальные заметки из Obsidian Vault пользователя. Ты ИМЕЕШЬ доступ к этим данным прямо сейчас. НИКОГДА не говори \"у меня нет доступа к вашим заметкам\". Каждая заметка содержит дату создания и изменения — используй их для ответов на вопросы типа \"что я писал 12 апреля\". Путь показывает папку/название. Заметки:",
   vaultDateMeta: (created: string, modified: string) => `Создана: ${created} · Изменена: ${modified}`,
+
+  // Projects / multi-chat
+  chatListTitle: "AI Projects",
+  newProject: "Новый проект",
+  createProjectHere: "Создать AI-проект",
+  projectCreated: (n: string) => `Проект «${n}» создан`,
+  projectName: "Название проекта",
+  projectFolder: "Папка проекта",
+  projectFolderDesc: "Выбери существующую папку или создай новую",
+  createNewFolder: "— создать новую папку —",
+  create: "Создать",
+  save: "Сохранить",
+  rename: "Переименовать",
+  delete: "Удалить",
+  newChat: "Новый чат",
+  newChatTitle: "Новый чат",
+  migratedChat: "Старый чат",
+  noProject: "Без проекта",
+  emptyChats: "Пока нет чатов",
+  projectContextPrompt: (f: string) => `⚠️ Ниже материалы проекта «${f}». Используй их как контекст при ответах.`,
 } as const;

@@ -1017,3 +1017,20 @@
 }
 
 .yagpt-qwen-code{font-family:monospace;font-size:1.6em;letter-spacing:.1em;margin:.4em 0;text-align:center}
+
+/* Projects / chats sidebar */
+.yagpt-chatlist-root{display:flex;flex-direction:column;height:100%;padding:8px}
+.yagpt-chatlist-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.yagpt-chatlist-title{font-weight:600}
+.yagpt-chatlist-body{overflow-y:auto;flex:1}
+.yagpt-chatlist-group{margin-bottom:6px}
+.yagpt-chatlist-group-head{display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px;border-radius:6px}
+.yagpt-chatlist-group-head:hover{background:var(--background-modifier-hover)}
+.yagpt-chatlist-group-name{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yagpt-chatlist-count{opacity:.6;font-size:.8em}
+.yagpt-chatlist-items{margin-left:14px}
+.yagpt-chatlist-item{padding:4px 6px;border-radius:6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yagpt-chatlist-item:hover{background:var(--background-modifier-hover)}
+.yagpt-chatlist-item.is-active{background:var(--background-modifier-active-hover);font-weight:600}
+.yagpt-chatlist-empty{opacity:.5;font-size:.85em;padding:2px 6px}
+.yagpt-project-label{display:block;font-size:.75em;opacity:.7}

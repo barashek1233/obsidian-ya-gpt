@@ -1,7 +1,9 @@
-import { Plugin, addIcon, Editor, MarkdownView, Menu } from "obsidian";
+import { Plugin, addIcon, Editor, MarkdownView, Menu, TFolder, TFile, Notice } from "obsidian";
 import { YaGptSettings, DEFAULT_SETTINGS, YaGptSettingTab } from "./settings";
 import { GIGACHAT_MODEL_MIGRATION } from "./api/types";
 import { ChatView, CHAT_VIEW_TYPE } from "./views/ChatView";
+import { ChatListView, CHAT_LIST_VIEW_TYPE } from "./views/ChatListView";
+import { createProjectMarker, PROJECT_MARKER } from "./projects/ChatStore";
 import { getT } from "./i18n";
 
 const YA_GPT_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
@@ -12,16 +14,35 @@ const YA_GPT_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 10
 
 export default class YaGptPlugin extends Plugin {
   settings: YaGptSettings;
+  activeChatPath: string | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
 
     addIcon("ya-gpt", YA_GPT_ICON);
     this.registerView(CHAT_VIEW_TYPE, (leaf) => new ChatView(leaf, this));
+    this.registerView(CHAT_LIST_VIEW_TYPE, (leaf) => new ChatListView(leaf, this));
 
     this.addRibbonIcon("bot", "Smart vault chat", async () => {
       await this.activateChatView();
     });
+
+    // Right-click a folder in the file explorer -> create AI project marker
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu: Menu, file) => {
+        if (!(file instanceof TFolder)) return;
+        const t = getT();
+        menu.addSeparator();
+        menu.addItem((item) => item.setTitle(t.createProjectHere).setIcon("folder-plus")
+          .onClick(async () => {
+            const name = file.name;
+            await createProjectMarker(this.app, file, name);
+            new Notice(t.projectCreated(name));
+            this.refreshChatList();
+            await this.activateChatList();
+          }));
+      })
+    );
 
     // Editor context menu (right-click on selection)
     this.registerEvent(
@@ -48,6 +69,12 @@ export default class YaGptPlugin extends Plugin {
       id: "open-chat",
       name: "Open chat",
       callback: async () => { await this.activateChatView(); },
+    });
+
+    this.addCommand({
+      id: "open-projects",
+      name: "Open AI projects panel",
+      callback: async () => { await this.activateChatList(); },
     });
 
     this.addCommand({
@@ -168,5 +195,32 @@ export default class YaGptPlugin extends Plugin {
       await leaf.setViewState({ type: CHAT_VIEW_TYPE, active: true });
       void this.app.workspace.revealLeaf(leaf);
     }
+  }
+
+  async activateChatList(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(CHAT_LIST_VIEW_TYPE);
+    if (existing.length > 0) {
+      void this.app.workspace.revealLeaf(existing[0]);
+      return;
+    }
+    const leaf = this.app.workspace.getLeftLeaf(false);
+    if (leaf) {
+      await leaf.setViewState({ type: CHAT_LIST_VIEW_TYPE, active: true });
+      void this.app.workspace.revealLeaf(leaf);
+    }
+  }
+
+  refreshChatList(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(CHAT_LIST_VIEW_TYPE)) {
+      if (leaf.view instanceof ChatListView) leaf.view.render();
+    }
+  }
+
+  async openChat(f: TFile): Promise<void> {
+    this.activeChatPath = f.path;
+    await this.activateChatView();
+    const view = this.getChatView();
+    if (view) await view.openChat(f);
+    this.refreshChatList();
   }
 }
