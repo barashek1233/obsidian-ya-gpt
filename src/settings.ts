@@ -1,4 +1,4 @@
-import { App, Modal, Notice, PluginSettingTab, Setting, requestUrl } from "obsidian";
+import { App, Modal, Notice, Platform, PluginSettingTab, Setting, requestUrl } from "obsidian";
 import type YaGptPlugin from "./main";
 import { YANDEX_MODELS } from "./api/YandexAI";
 import { GROQ_MODELS, OPENAI_MODELS, ANTHROPIC_MODELS, GIGACHAT_MODELS, AIProvider, PROVIDER_NAMES, PROVOD_BASE_URL, ProvodEntry } from "./api/types";
@@ -527,7 +527,18 @@ class QwenDeviceModal extends Modal {
         device = await qwenDeviceStart();
         if (this.cancelled) return;
         codeEl.setText(device.user_code);
-        openBtn.onclick = () => window.open(device!.verification_uri_complete, "_blank");
+        openBtn.onclick = () => {
+          const url = device!.verification_uri_complete;
+          if (Platform.isDesktop) {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-var-requires
+              const { shell } = require("electron") as { shell: { openExternal: (u: string) => void } };
+              shell.openExternal(url);
+              return;
+            } catch { /* падаем в window.open */ }
+          }
+          window.open(url);
+        };
         copyBtn.onclick = () => void navigator.clipboard.writeText(device!.user_code);
         statusEl.setText(t.qwenStepsHint);
         let intervalMs = Math.max(2, device.interval || 5) * 1000;
