@@ -96,15 +96,20 @@ export class ChatListView extends ItemView {
   }
 
   private async newChat(folder: string): Promise<void> {
-    const t = getT();
-    const s = this.plugin.settings;
-    const now = Date.now();
-    const f = await createChat(this.app, chatsDirFor(folder), {
-      title: t.newChatTitle, project: folder, provider: s.provider, model: "", created: now, updated: now,
-    });
-    this.expanded.add(folder);
-    await this.plugin.openChat(f);
-    this.render();
+    try {
+      const t = getT();
+      const s = this.plugin.settings;
+      const now = Date.now();
+      const f = await createChat(this.app, chatsDirFor(folder), {
+        title: t.newChatTitle, project: folder, provider: s.provider, model: "", created: now, updated: now,
+      });
+      this.expanded.add(folder);
+      await this.plugin.openChat(f);
+      this.render();
+    } catch (e) {
+      console.error("ya-gpt list newChat", e);
+      new Notice(`❌ ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   private renameChat(f: TFile): void {

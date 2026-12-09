@@ -3,7 +3,7 @@ import { App, TFile, TFolder, normalizePath } from "obsidian";
 export const PROJECT_MARKER = "_project.md";
 export const PROJECT_TYPE = "ai-project";
 export const CHAT_TYPE = "ai-chat";
-export const CHATS_SUBDIR = ".ai-chats";
+export const CHATS_SUBDIR = "AI-chats";
 
 export interface ProjectInfo {
   name: string;

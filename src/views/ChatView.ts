@@ -6,7 +6,7 @@ import { VaultSearch } from "../vault/VaultSearch";
 import { getT } from "../i18n";
 import {
   StoredMessage, readChat, writeChat, createChat, chatsDirFor, chatMeta,
-  listChats, listProjects, projectContextFiles,
+  listChats, listProjects, projectContextFiles, CHATS_SUBDIR,
 } from "../projects/ChatStore";
 import { CHAT_LIST_VIEW_TYPE } from "./ChatListView";
 
@@ -58,6 +58,17 @@ export class ChatView extends ItemView {
   }
 
   private async initChat(): Promise<void> {
+    try {
+      await this.initChatInner();
+    } catch (e) {
+      console.error("ya-gpt initChat", e);
+      new Notice(`❌ init: ${e instanceof Error ? e.message : String(e)}`);
+      this.messages = [];
+      this.renderWelcome();
+    }
+  }
+
+  private async initChatInner(): Promise<void> {
     // migrate legacy single-chat localStorage into a file once
     const legacy = this.app.loadLocalStorage("ya-gpt-history");
     if (legacy) {
@@ -92,32 +103,47 @@ export class ChatView extends ItemView {
   }
 
   async openChat(f: TFile): Promise<void> {
-    const doc = await readChat(this.app, f);
-    this.chatFile = f;
-    this.plugin.activeChatPath = f.path;
-    this.messages = doc.messages;
-    this.messagesContainer.empty();
-    if (this.messages.length === 0) this.renderWelcome();
-    else for (const m of this.messages) this.renderMessage(m);
-    this.updateChatHeader();
-    this.scrollToBottom();
+    try {
+      const doc = await readChat(this.app, f);
+      this.chatFile = f;
+      this.plugin.activeChatPath = f.path;
+      this.messages = doc.messages;
+      this.messagesContainer.empty();
+      if (this.messages.length === 0) this.renderWelcome();
+      else for (const m of this.messages) this.renderMessage(m);
+      this.updateChatHeader();
+      this.scrollToBottom();
+    } catch (e) {
+      console.error("ya-gpt openChat", e);
+      new Notice(`❌ openChat: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   async newChat(): Promise<void> {
-    const folder = this.currentProjectFolder();
-    const now = Date.now();
-    const f = await createChat(this.app, chatsDirFor(folder), {
-      title: this.t.newChatTitle, project: folder, provider: this.plugin.settings.provider,
-      model: "", created: now, updated: now,
-    });
-    await this.openChat(f);
-    this.plugin.refreshChatList();
+    try {
+      const folder = this.currentProjectFolder();
+      const now = Date.now();
+      const f = await createChat(this.app, chatsDirFor(folder), {
+        title: this.t.newChatTitle, project: folder, provider: this.plugin.settings.provider,
+        model: "", created: now, updated: now,
+      });
+      await this.openChat(f);
+      this.plugin.refreshChatList();
+    } catch (e) {
+      console.error("ya-gpt newChat", e);
+      new Notice(`❌ newChat: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   private currentProjectFolder(): string {
     if (!this.chatFile) return "";
-    const grand = this.chatFile.parent?.parent;
-    return grand && grand.path !== "/" ? grand.path : (this.chatFile.parent?.path === ".ai-chats" ? "" : (grand?.path ?? ""));
+    const parent = this.chatFile.parent;
+    if (!parent) return "";
+    if (parent.name === CHATS_SUBDIR) {
+      const grand = parent.parent;
+      return grand && grand.path !== "/" ? grand.path : "";
+    }
+    return parent.path === "/" ? "" : parent.path;
   }
 
   private updateChatHeader(): void {
