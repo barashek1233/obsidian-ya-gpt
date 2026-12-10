@@ -1,8 +1,6 @@
 export default {
   // Header
   pluginName: "Smart Vault Chat",
-  btnVault: "Search entire Vault",
-  btnNoteContext: "Current note context",
   btnNewChat: "New chat",
   btnSettings: "Settings",
 
@@ -18,6 +16,10 @@ export default {
   inputHint: "Enter — send · Shift+Enter — new line",
   btnSend: "Send",
   btnStop: "Stop generation",
+  btnAttach: "Attach file",
+  attachPlaceholder: "Choose a file for context (Esc to close)",
+  attachRemove: "Remove file",
+  attachedFilesPrompt: "⚠️ Below are files the user explicitly attached to this message. Use their content as context in your answer.",
 
   // Messages
   msgCopy: "Copy",
@@ -35,10 +37,6 @@ export default {
   // Vault
   vaultLoaded: (n: number) => `📂 Notes loaded: ${n}`,
   vaultEmpty: "📂 Vault is empty",
-  vaultEnabled: "Vault search enabled",
-  vaultDisabled: "Vault search disabled",
-  noteContextEnabled: "Note context enabled",
-  noteContextDisabled: "Note context disabled",
 
   // Status
   statusSearching: "🔍 Searching notes...",
@@ -198,5 +196,5 @@ export default {
   migratedChat: "Legacy chat",
   noProject: "No project",
   emptyChats: "No chats yet",
-  projectContextPrompt: (f: string) => `⚠️ Below are materials of project “${f}”. Use them as context in your answers.`,
+  projectInstructionsPrompt: (f: string) => `Project “${f}” instructions (_project.md):`,
 } as const;

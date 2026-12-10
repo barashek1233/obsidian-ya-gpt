@@ -139,23 +139,3 @@ export async function createChat(app: App, dir: string, meta: ChatMeta): Promise
   await writeChat(app, f, meta, []);
   return f;
 }
-
-// Markdown files of a project (excluding chats + marker) used as AI context.
-export function projectContextFiles(app: App, folder: string): TFile[] {
-  if (!folder) return [];
-  const root = app.vault.getAbstractFileByPath(normalizePath(folder));
-  if (!(root instanceof TFolder)) return [];
-  const out: TFile[] = [];
-  const walk = (fold: TFolder) => {
-    for (const child of fold.children) {
-      if (child instanceof TFolder) {
-        if (child.name === CHATS_SUBDIR) continue;
-        walk(child);
-      } else if (child instanceof TFile && child.extension === "md" && child.name !== PROJECT_MARKER) {
-        out.push(child);
-      }
-    }
-  };
-  walk(root);
-  return out;
-}

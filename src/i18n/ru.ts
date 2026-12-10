@@ -1,8 +1,6 @@
 export default {
   // Header
   pluginName: "Smart Vault Chat",
-  btnVault: "Поиск по всему Vault",
-  btnNoteContext: "Контекст текущей заметки",
   btnNewChat: "Новый чат",
   btnSettings: "Настройки",
 
@@ -18,6 +16,10 @@ export default {
   inputHint: "Enter — отправить · Shift+Enter — новая строка",
   btnSend: "Отправить",
   btnStop: "Остановить генерацию",
+  btnAttach: "Прикрепить файл",
+  attachPlaceholder: "Выбери файл для контекста (Esc — закрыть)",
+  attachRemove: "Убрать файл",
+  attachedFilesPrompt: "⚠️ Ниже файлы, которые пользователь явно прикрепил к этому сообщению. Используй их содержимое как контекст при ответе.",
 
   // Messages
   msgCopy: "Копировать",
@@ -35,10 +37,6 @@ export default {
   // Vault
   vaultLoaded: (n: number) => `📂 Загружено заметок: ${n}`,
   vaultEmpty: "📂 Vault пуст",
-  vaultEnabled: "Поиск по Vault включён",
-  vaultDisabled: "Поиск по Vault выключен",
-  noteContextEnabled: "Контекст заметки включён",
-  noteContextDisabled: "Контекст заметки выключен",
 
   // Status
   statusSearching: "🔍 Ищу в заметках...",
@@ -198,5 +196,5 @@ export default {
   migratedChat: "Старый чат",
   noProject: "Без проекта",
   emptyChats: "Пока нет чатов",
-  projectContextPrompt: (f: string) => `⚠️ Ниже материалы проекта «${f}». Используй их как контекст при ответах.`,
+  projectInstructionsPrompt: (f: string) => `Инструкции проекта «${f}» (файл _project.md):`,
 } as const;

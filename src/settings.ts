@@ -36,9 +36,6 @@ export interface YaGptSettings {
   maxTokens: number;
   systemPrompt: string;
   streamResponse: boolean;
-  // Context
-  includeNoteContext: boolean;
-  contextNotePrefix: string;
   // Vault
   vaultSearchEnabled: boolean;
   vaultSearchResults: number;
@@ -69,8 +66,6 @@ export const DEFAULT_SETTINGS: YaGptSettings = {
   maxTokens: 2000,
   systemPrompt: "Ты умный и полезный ассистент. Отвечай на русском языке, если не сказано иначе. Будь точным, структурированным и помогай пользователю эффективно работать с заметками.",
   streamResponse: false,
-  includeNoteContext: false,
-  contextNotePrefix: "Контекст из текущей заметки:\n\n",
   vaultSearchEnabled: false,
   vaultSearchResults: 5,
   saveHistory: true,

@@ -880,6 +880,86 @@
 }
 
 /* ================================================================
+   ATTACHMENTS — явный контекст: чипы + скрепка + @-подсказки
+   ================================================================ */
+.yagpt-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 2px 6px;
+}
+
+.yagpt-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 4px 2px 9px;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  font-size: 12px;
+  color: var(--text-normal);
+}
+
+.yagpt-attach-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+}
+
+.yagpt-attach-chip-x {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.yagpt-attach-chip-x:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.yagpt-attach-chip-x svg {
+  width: 12px;
+  height: 12px;
+}
+
+.yagpt-attach-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: var(--yagpt-radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.yagpt-attach-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.yagpt-suggest-path {
+  display: block;
+  opacity: 0.6;
+  font-size: 0.8em;
+}
+
+/* ================================================================
    LAYOUT SAFETY — всегда, на любой ширине
    ================================================================ */
 .yagpt-msg-wrapper {
@@ -966,15 +1046,22 @@
 
 .is-mobile .yagpt-textarea {
   font-size: 16px; /* iOS: prevents auto-zoom */
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .is-mobile .yagpt-input-area {
-  padding: 10px 10px;
-  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 6px 8px;
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
 }
 
 .is-mobile .yagpt-input-wrapper {
-  padding: 10px 10px 10px 14px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 8px;
+}
+
+.is-mobile .yagpt-input-wrapper:focus-within {
+  box-shadow: none;
 }
 
 .is-mobile .yagpt-send-btn,
@@ -984,13 +1071,102 @@
   flex-shrink: 0;
 }
 
+.is-mobile .yagpt-attach-btn {
+  width: 40px;
+  height: 40px;
+}
+
+.is-mobile .yagpt-attach-chip {
+  font-size: 13px;
+}
+
+.is-mobile .yagpt-attach-chip-x {
+  width: 24px;
+  height: 24px;
+}
+
+.is-mobile .yagpt-attach-chip-x svg {
+  width: 14px;
+  height: 14px;
+}
+
 .is-mobile .yagpt-icon-btn {
   width: 36px;
   height: 36px;
 }
 
 .is-mobile .yagpt-chat-header {
-  padding: 12px 14px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px 10px;
+}
+
+.is-mobile .yagpt-logo {
+  display: none;
+}
+
+.is-mobile .yagpt-header-title-block {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.is-mobile .yagpt-project-label {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-mobile .yagpt-header-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-mobile .yagpt-model-badge {
+  flex-shrink: 0;
+  max-width: 35%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-mobile .yagpt-chat-header-actions {
+  justify-content: space-between;
+}
+
+.is-mobile .yagpt-sources {
+  margin-top: 4px;
+  padding: 4px 10px;
+  gap: 4px;
+}
+
+.is-mobile .yagpt-sources-label {
+  cursor: pointer;
+}
+
+.is-mobile .yagpt-sources-label::after {
+  content: " ▸";
+}
+
+.is-mobile .yagpt-sources.is-open .yagpt-sources-label::after {
+  content: " ▾";
+}
+
+.is-mobile .yagpt-sources-list {
+  display: none;
+}
+
+.is-mobile .yagpt-sources.is-open .yagpt-sources-list {
+  display: flex;
 }
 
 .is-mobile .yagpt-suggestion-chip {

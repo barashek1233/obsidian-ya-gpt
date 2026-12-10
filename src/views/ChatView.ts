@@ -1,4 +1,4 @@
-import { App, ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, setIcon, Editor, MarkdownView, TFile } from "obsidian";
+import { App, ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, setIcon, Editor, MarkdownView, TFile, Platform, AbstractInputSuggest, FuzzySuggestModal } from "obsidian";
 import type YaGptPlugin from "../main";
 import { AIMessage as ChatMessage } from "../api/types";
 import { createAIClient, getActiveProvodEntry } from "../api/factory";
@@ -6,7 +6,7 @@ import { VaultSearch } from "../vault/VaultSearch";
 import { getT } from "../i18n";
 import {
   StoredMessage, readChat, writeChat, createChat, chatsDirFor, chatMeta,
-  listChats, listProjects, projectContextFiles, CHATS_SUBDIR,
+  listChats, listProjects, CHATS_SUBDIR,
 } from "../projects/ChatStore";
 import { CHAT_LIST_VIEW_TYPE } from "./ChatListView";
 
@@ -32,6 +32,9 @@ export class ChatView extends ItemView {
   private modelBadge: HTMLElement;
   private chatTitleEl: HTMLElement;
   private projectLabelEl: HTMLElement;
+  private viewportCleanup: (() => void) | null = null;
+  private attachments: TFile[] = [];
+  private attachmentsEl: HTMLElement;
 
   constructor(leaf: WorkspaceLeaf, plugin: YaGptPlugin) {
     super(leaf);
@@ -155,10 +158,42 @@ export class ChatView extends ItemView {
     this.projectLabelEl.setText(proj ? proj.name : this.t.noProject);
   }
 
-  private get t() { return getT(); }
+  get t() { return getT(); }
+
+  addAttachment(f: TFile): void {
+    if (this.attachments.some((a) => a.path === f.path)) return;
+    this.attachments.push(f);
+    this.renderAttachments();
+  }
+
+  private removeAttachment(path: string): void {
+    this.attachments = this.attachments.filter((a) => a.path !== path);
+    this.renderAttachments();
+  }
+
+  private renderAttachments(): void {
+    this.attachmentsEl.empty();
+    if (this.attachments.length === 0) {
+      this.attachmentsEl.hide();
+      return;
+    }
+    this.attachmentsEl.show();
+    for (const f of this.attachments) {
+      const chip = this.attachmentsEl.createDiv("yagpt-attach-chip");
+      chip.createEl("span", { text: f.basename, cls: "yagpt-attach-chip-name", attr: { title: f.path } });
+      const x = chip.createEl("button", {
+        cls: "yagpt-attach-chip-x",
+        attr: { title: this.t.attachRemove, "aria-label": this.t.attachRemove },
+      });
+      setIcon(x, "x");
+      x.addEventListener("click", () => this.removeAttachment(f.path));
+    }
+  }
 
   onClose(): Promise<void> {
     this.abortController?.abort();
+    this.viewportCleanup?.();
+    this.viewportCleanup = null;
     return Promise.resolve();
   }
 
@@ -166,6 +201,40 @@ export class ChatView extends ItemView {
     const root = this.containerEl.children[1] as HTMLElement;
     root.empty();
     root.addClass("yagpt-chat-root");
+
+    // Мобильная клавиатура: контейнеры Obsidian могут не сжиматься (или
+    // сохраняют запас под нижнюю панель), поэтому при открытой клавиатуре
+    // прибиваем поле ввода к низу видимой области через position:fixed.
+    if (Platform.isMobile && window.visualViewport) {
+      const vv = window.visualViewport;
+      const onViewport = () => {
+        const kbOpen = window.innerHeight - vv.height > 150 || vv.offsetTop > 150;
+        const inputArea = root.querySelector(".yagpt-input-area") as HTMLElement | null;
+        if (kbOpen && inputArea) {
+          const rect = root.getBoundingClientRect();
+          inputArea.style.position = "fixed";
+          inputArea.style.bottom = "0";
+          inputArea.style.left = `${rect.left}px`;
+          inputArea.style.width = `${rect.width}px`;
+          inputArea.style.zIndex = "var(--layer-popover, 30)";
+          this.messagesContainer.style.paddingBottom = `${inputArea.offsetHeight + 8}px`;
+        } else if (inputArea) {
+          inputArea.style.position = "";
+          inputArea.style.bottom = "";
+          inputArea.style.left = "";
+          inputArea.style.width = "";
+          inputArea.style.zIndex = "";
+          this.messagesContainer.style.paddingBottom = "";
+        }
+        this.scrollToBottom();
+      };
+      vv.addEventListener("resize", onViewport);
+      vv.addEventListener("scroll", onViewport);
+      this.viewportCleanup = () => {
+        vv.removeEventListener("resize", onViewport);
+        vv.removeEventListener("scroll", onViewport);
+      };
+    }
 
     // Header
     const header = root.createDiv("yagpt-chat-header");
@@ -189,44 +258,6 @@ export class ChatView extends ItemView {
     });
     setIcon(listBtn, "folders");
     listBtn.addEventListener("click", () => void this.plugin.activateChatList());
-
-    // Vault search button
-    const vaultBtn = headerActions.createEl("button", {
-      cls: "yagpt-icon-btn",
-      attr: { title: this.t.btnVault, "aria-label": this.t.btnVault },
-    });
-    setIcon(vaultBtn, "database");
-    vaultBtn.toggleClass("yagpt-active", this.plugin.settings.vaultSearchEnabled);
-    vaultBtn.addEventListener("click", () => {
-      this.plugin.settings.vaultSearchEnabled = !this.plugin.settings.vaultSearchEnabled;
-      if (this.plugin.settings.vaultSearchEnabled) {
-        this.plugin.settings.includeNoteContext = false;
-        noteCtxBtn.toggleClass("yagpt-active", false);
-      }
-      vaultBtn.toggleClass("yagpt-active", this.plugin.settings.vaultSearchEnabled);
-      void this.plugin.saveSettings().then(() => {
-        new Notice(this.plugin.settings.vaultSearchEnabled ? this.t.vaultEnabled : this.t.vaultDisabled);
-      });
-    });
-
-    // Include note toggle button
-    const noteCtxBtn = headerActions.createEl("button", {
-      cls: "yagpt-icon-btn",
-      attr: { title: this.t.btnNoteContext, "aria-label": this.t.btnNoteContext },
-    });
-    setIcon(noteCtxBtn, "file-text");
-    noteCtxBtn.toggleClass("yagpt-active", this.plugin.settings.includeNoteContext);
-    noteCtxBtn.addEventListener("click", () => {
-      this.plugin.settings.includeNoteContext = !this.plugin.settings.includeNoteContext;
-      if (this.plugin.settings.includeNoteContext) {
-        this.plugin.settings.vaultSearchEnabled = false;
-        vaultBtn.toggleClass("yagpt-active", false);
-      }
-      noteCtxBtn.toggleClass("yagpt-active", this.plugin.settings.includeNoteContext);
-      void this.plugin.saveSettings().then(() => {
-        new Notice(this.plugin.settings.includeNoteContext ? this.t.noteContextEnabled : this.t.noteContextDisabled);
-      });
-    });
 
     // New chat button
     const newChatBtn = headerActions.createEl("button", {
@@ -261,11 +292,11 @@ export class ChatView extends ItemView {
     // Input area
     const inputArea = root.createDiv("yagpt-input-area");
 
-    const inputWrapper = inputArea.createDiv("yagpt-input-wrapper");
+    // Attached files chips (explicit per-message context)
+    this.attachmentsEl = inputArea.createDiv("yagpt-attachments");
+    this.attachmentsEl.hide();
 
-    // Note context indicator
-    const ctxIndicator = inputWrapper.createDiv("yagpt-ctx-indicator");
-    ctxIndicator.hide();
+    const inputWrapper = inputArea.createDiv("yagpt-input-wrapper");
 
     this.inputEl = inputWrapper.createEl("textarea", {
       cls: "yagpt-textarea",
@@ -294,6 +325,15 @@ export class ChatView extends ItemView {
     });
 
     const btnGroup = inputWrapper.createDiv("yagpt-btn-group");
+
+    const attachBtn = btnGroup.createEl("button", {
+      cls: "yagpt-attach-btn",
+      attr: { title: this.t.btnAttach, "aria-label": this.t.btnAttach },
+    });
+    setIcon(attachBtn, "paperclip");
+    attachBtn.addEventListener("click", () => new AttachFileModal(this.app, this).open());
+
+    new AttachSuggest(this.app, this.inputEl, this);
 
     this.stopBtn = btnGroup.createEl("button", {
       cls: "yagpt-stop-btn",
@@ -386,6 +426,8 @@ export class ChatView extends ItemView {
         this.showStatus(this.t.statusSearching);
       }
       const { messages: apiMessages, sources } = await this.buildApiMessages();
+      this.attachments = [];
+      this.renderAttachments();
       this.showStatus("");
       const client = createAIClient(this.plugin.settings, this.app);
       this.abortController = new AbortController();
@@ -468,23 +510,15 @@ export class ChatView extends ItemView {
     const lastMsg = this.messages[this.messages.length - 1];
     const userQuery = lastMsg?.role === "user" ? lastMsg.content : "";
 
-    // Project context: markdown files of the active project's folder
+    // Project instructions only (_project.md) — project files are never auto-added
     const projFolder = this.currentProjectFolder();
     if (projFolder) {
-      const files = projectContextFiles(this.app, projFolder);
-      const parts: string[] = [];
-      let budget = 12000;
-      for (const f of files) {
-        if (budget <= 0) break;
-        const content = await this.app.vault.cachedRead(f);
-        if (!content.trim()) continue;
-        const slice = content.slice(0, Math.min(2000, budget));
-        budget -= slice.length;
-        sources.push(f.path);
-        parts.push(`### ${f.path}\n${slice}`);
-      }
-      if (parts.length) {
-        systemText += `\n\n${this.t.projectContextPrompt(projFolder)}\n\n${parts.join("\n\n---\n\n")}`;
+      const proj = listProjects(this.app).find((p) => p.folder === projFolder);
+      if (proj?.marker) {
+        const instructions = await this.app.vault.cachedRead(proj.marker);
+        if (instructions.trim()) {
+          systemText += `\n\n${this.t.projectInstructionsPrompt(proj.name)}\n\n${instructions.slice(0, 4000)}`;
+        }
       }
     }
 
@@ -548,14 +582,15 @@ export class ChatView extends ItemView {
       systemText += `\n\n${this.t.vaultContextPrompt}\n\n${parts.join("\n\n---\n\n")}`;
     }
 
-    // Single note context
-    if (this.plugin.settings.includeNoteContext) {
-      const activeFile = this.app.workspace.getActiveFile();
-      if (activeFile) {
-        const content = await this.app.vault.cachedRead(activeFile);
-        sources.push(activeFile.path);
-        systemText += `\n\n${this.plugin.settings.contextNotePrefix}**${activeFile.name}**:\n\n${content}`;
+    // Explicitly attached files
+    if (this.attachments.length > 0) {
+      const parts: string[] = [];
+      for (const f of this.attachments) {
+        const content = await this.app.vault.cachedRead(f);
+        sources.push(f.path);
+        parts.push(`### ${f.path}\n${content}`);
       }
+      systemText += `\n\n${this.t.attachedFilesPrompt}\n\n${parts.join("\n\n---\n\n")}`;
     }
 
     msgs.push({ role: "system", content: systemText });
@@ -656,7 +691,13 @@ export class ChatView extends ItemView {
 
   private renderSources(msgEl: HTMLElement, sources: string[]): void {
     const sourcesEl = msgEl.createDiv("yagpt-sources");
-    sourcesEl.createEl("span", { text: "Источники:", cls: "yagpt-sources-label" });
+    const label = sourcesEl.createEl("span", {
+      text: `Источники: ${sources.length}`,
+      cls: "yagpt-sources-label",
+    });
+    label.addEventListener("click", () => {
+      sourcesEl.toggleClass("is-open", !sourcesEl.hasClass("is-open"));
+    });
     const list = sourcesEl.createDiv("yagpt-sources-list");
     for (const path of sources) {
       const name = path.split("/").pop()?.replace(/\.md$/, "") || path;
@@ -893,5 +934,71 @@ export class ChatView extends ItemView {
   // Programmatically send the current input
   triggerSend(): void {
     void this.handleSend();
+  }
+}
+
+// @-mention autocomplete for vault files in the chat textarea
+class AttachSuggest extends AbstractInputSuggest<TFile> {
+  private inputEl: HTMLTextAreaElement;
+  private view: ChatView;
+  private vault: App["vault"];
+
+  constructor(app: App, inputEl: HTMLTextAreaElement, view: ChatView) {
+    super(app, inputEl as unknown as HTMLInputElement);
+    this.inputEl = inputEl;
+    this.view = view;
+    this.vault = app.vault;
+    this.limit = 20;
+  }
+
+  protected getSuggestions(query: string): TFile[] {
+    const m = query.match(/@([^\s@]*)$/);
+    if (!m) return [];
+    const q = m[1].toLowerCase();
+    const files = this.vault.getMarkdownFiles();
+    if (!q) return files.slice(0, this.limit);
+    return files
+      .filter((f) => f.basename.toLowerCase().includes(q) || f.path.toLowerCase().includes(q))
+      .slice(0, this.limit);
+  }
+
+  renderSuggestion(f: TFile, el: HTMLElement): void {
+    el.createEl("div", { text: f.basename });
+    el.createEl("small", { text: f.path, cls: "yagpt-suggest-path" });
+  }
+
+  selectSuggestion(f: TFile): void {
+    const pos = this.inputEl.selectionStart ?? this.inputEl.value.length;
+    const before = this.inputEl.value.slice(0, pos).replace(/@[^\s@]*$/, "");
+    const after = this.inputEl.value.slice(pos);
+    this.inputEl.value = before + after;
+    this.inputEl.selectionStart = this.inputEl.selectionEnd = before.length;
+    this.inputEl.dispatchEvent(new Event("input"));
+    this.view.addAttachment(f);
+    this.close();
+  }
+}
+
+// Paperclip button: fuzzy file picker, reopens for multi-attach
+class AttachFileModal extends FuzzySuggestModal<TFile> {
+  private view: ChatView;
+
+  constructor(app: App, view: ChatView) {
+    super(app);
+    this.view = view;
+    this.setPlaceholder(view.t.attachPlaceholder);
+  }
+
+  getItems(): TFile[] {
+    return this.app.vault.getMarkdownFiles();
+  }
+
+  getItemText(f: TFile): string {
+    return f.path;
+  }
+
+  onChooseItem(f: TFile): void {
+    this.view.addAttachment(f);
+    setTimeout(() => new AttachFileModal(this.app, this.view).open(), 0);
   }
 }
