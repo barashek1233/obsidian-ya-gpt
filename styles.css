@@ -1210,3 +1210,99 @@
 .yagpt-chatlist-item.is-active{background:var(--background-modifier-active-hover);font-weight:600}
 .yagpt-chatlist-empty{opacity:.5;font-size:.85em;padding:2px 6px}
 .yagpt-project-label{display:block;font-size:.75em;opacity:.7}
+
+/* ================================================================
+   TOOL CONFIRM MODAL
+   ================================================================ */
+.yagpt-tool-confirm-path {
+  display: block;
+  margin: 8px 0;
+  word-break: break-all;
+}
+
+.yagpt-tool-danger-text {
+  color: var(--text-error);
+}
+
+.yagpt-tool-preview {
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  background: var(--background-secondary);
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.yagpt-tool-confirm-btn {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+}
+
+/* ================================================================
+   TOOL BLOCKS
+   ================================================================ */
+.yagpt-tool-block {
+  margin: 4px 0;
+  padding: 6px 12px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--text-success);
+  border-radius: var(--yagpt-radius-sm);
+}
+
+.yagpt-tool-denied {
+  border-left-color: var(--text-muted);
+}
+
+.yagpt-tool-error {
+  border-left-color: var(--text-error);
+}
+
+.yagpt-tool-header {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yagpt-tool-details {
+  display: none;
+}
+
+.yagpt-tool-block.is-open .yagpt-tool-details {
+  display: block;
+}
+
+.yagpt-tool-details pre {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 11px;
+  background: var(--background-secondary);
+  padding: 6px;
+  border-radius: 4px;
+}
+
+.yagpt-toolcalls-line {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin-top: 4px;
+}
+
+.is-mobile .yagpt-tool-header::after {
+  content: " ▸";
+}
+
+.is-mobile .yagpt-tool-block.is-open .yagpt-tool-header::after {
+  content: " ▾";
+}

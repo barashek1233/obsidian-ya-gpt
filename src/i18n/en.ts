@@ -197,4 +197,41 @@ export default {
   noProject: "No project",
   emptyChats: "No chats yet",
   projectInstructionsPrompt: (f: string) => `Project “${f}” instructions (_project.md):`,
+
+  // Agent tools
+  sectionTools: "Agent tools",
+  toolsInfo: "The AI gets file tools (read, write, edit, search, delete). In a project chat access is limited to the project folder; in a non-project chat — to attached files only. Tip: raise “Max tokens” in Generation for large writes, otherwise the tool-call JSON may be cut off.",
+  toolsProviderHint: "Tools currently work only with Qwen (subscription) and Provod providers.",
+  settingToolsEnabled: "Enable tools",
+  settingToolsEnabledDesc: "Allow the AI to call tools to work with vault files",
+  settingConfirmReads: "Confirm reads",
+  settingConfirmReadsDesc: "Ask before every read/search/list (inside the sandbox)",
+  settingConfirmWrites: "Confirm writes",
+  settingConfirmWritesDesc: "Ask before writing, editing, moving and creating files. Deletion always asks",
+  settingMaxToolIterations: "Max tool iterations",
+  settingMaxToolIterationsDesc: "Agent loop step limit per message (protects from loops and token spend)",
+
+  // Tool confirm modal / statuses
+  toolConfirmTitle: (name: string) => `Confirm: ${name}`,
+  toolConfirmApprove: "Approve",
+  toolConfirmDeny: "Deny",
+  toolConfirmDeleteWarning: "The file will be deleted (to trash). Cannot be undone automatically.",
+  toolDeniedResult: "Denied by user. Do not repeat this call; offer an alternative or ask the user.",
+  toolCancelledResult: "Cancelled by user.",
+  toolStatusOk: "ok",
+  toolStatusDenied: "denied",
+  toolStatusError: "error",
+
+  // Tool rendering
+  toolCallsLine: (n: number) => `🔧 Tool calls: ${n}`,
+  toolArgsLabel: "Arguments:",
+  toolResultLabel: "Result:",
+
+  // Agent loop
+  statusToolThinking: (n: number) => `🔧 Step ${n}: thinking…`,
+  toolLoopLimit: (n: number) => `Tool iteration limit reached (${n}). Stopped. Refine the task or raise the limit in settings.`,
+  toolsSystemPrompt: (scope: "project" | "attachments", root: string, paths: string[]) =>
+    scope === "project"
+      ? `You have file tools. Sandbox root: "${root || "whole vault"}". All paths are relative, no '..'. The AI-chats folder and _project.md are protected (writes forbidden). Read a file before editing it via edit_file with an exact old_string. Never invent file contents. If a call is denied by the user, do not repeat it — offer an alternative. After completing actions, reply briefly.`
+      : `You have file tools. ONLY attached files are accessible: ${paths.join(", ") || "(none)"}. Creating new files requires user confirmation; creating folders is forbidden. Never invent file contents. If a call is denied, do not repeat it — offer an alternative. After completing actions, reply briefly.`,
 } as const;

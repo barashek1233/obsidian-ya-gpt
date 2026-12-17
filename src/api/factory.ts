@@ -12,6 +12,11 @@ export function getActiveProvodEntry(settings: YaGptSettings): ProvodEntry | nul
   return entries.find((e) => e.id === settings.provodActiveId) ?? null;
 }
 
+export function clientSupportsTools(client: AIClient, settings: YaGptSettings): boolean {
+  return (settings.provider === "qwen" || settings.provider === "provod") &&
+    typeof client.completeTools === "function";
+}
+
 export function createAIClient(settings: YaGptSettings, app?: App): AIClient {
   switch (settings.provider) {
     case "groq":

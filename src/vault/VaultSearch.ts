@@ -31,7 +31,7 @@ export class VaultSearch {
     this.app = app;
   }
 
-  async searchVault(query: string, maxResults = 5, maxExcerptLen = 800): Promise<SearchResult[]> {
+  async searchVault(query: string, maxResults = 5, maxExcerptLen = 800, filter?: (f: TFile) => boolean): Promise<SearchResult[]> {
     const keywords = this.extractKeywords(query);
     if (keywords.length === 0) return [];
 
@@ -39,6 +39,7 @@ export class VaultSearch {
     const results: SearchResult[] = [];
 
     for (const file of files) {
+      if (filter && !filter(file)) continue;
       const content = await this.app.vault.cachedRead(file);
       const score = this.scoreDocument(content, file.name, keywords);
       if (score > 0) {

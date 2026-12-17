@@ -39,6 +39,11 @@ export interface YaGptSettings {
   // Vault
   vaultSearchEnabled: boolean;
   vaultSearchResults: number;
+  // Agent tools
+  toolsEnabled: boolean;
+  confirmReads: boolean;
+  confirmWrites: boolean;
+  maxToolIterations: number;
   // History
   saveHistory: boolean;
   maxHistoryLength: number;
@@ -68,6 +73,10 @@ export const DEFAULT_SETTINGS: YaGptSettings = {
   streamResponse: false,
   vaultSearchEnabled: false,
   vaultSearchResults: 5,
+  toolsEnabled: false,
+  confirmReads: false,
+  confirmWrites: true,
+  maxToolIterations: 8,
   saveHistory: true,
   maxHistoryLength: 20,
   showTokenCount: true,
@@ -144,6 +153,24 @@ export class YaGptSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName(t.settingVaultResults)
       .addSlider((s) => s.setLimits(1, 20, 1).setValue(this.plugin.settings.vaultSearchResults).setDynamicTooltip()
         .onChange(async (v) => { this.plugin.settings.vaultSearchResults = v; await this.plugin.saveSettings(); }));
+
+    this.addSection(containerEl, t.sectionTools);
+    containerEl.createDiv("yagpt-settings-info").createEl("p", { text: t.toolsInfo });
+    if (this.plugin.settings.provider !== "qwen" && this.plugin.settings.provider !== "provod") {
+      containerEl.createDiv("yagpt-settings-info").createEl("p", { text: t.toolsProviderHint });
+    }
+    new Setting(containerEl).setName(t.settingToolsEnabled).setDesc(t.settingToolsEnabledDesc)
+      .addToggle((tg) => tg.setValue(this.plugin.settings.toolsEnabled)
+        .onChange(async (v) => { this.plugin.settings.toolsEnabled = v; await this.plugin.saveSettings(); }));
+    new Setting(containerEl).setName(t.settingConfirmReads).setDesc(t.settingConfirmReadsDesc)
+      .addToggle((tg) => tg.setValue(this.plugin.settings.confirmReads)
+        .onChange(async (v) => { this.plugin.settings.confirmReads = v; await this.plugin.saveSettings(); }));
+    new Setting(containerEl).setName(t.settingConfirmWrites).setDesc(t.settingConfirmWritesDesc)
+      .addToggle((tg) => tg.setValue(this.plugin.settings.confirmWrites)
+        .onChange(async (v) => { this.plugin.settings.confirmWrites = v; await this.plugin.saveSettings(); }));
+    new Setting(containerEl).setName(t.settingMaxToolIterations).setDesc(t.settingMaxToolIterationsDesc)
+      .addSlider((s) => s.setLimits(1, 20, 1).setValue(this.plugin.settings.maxToolIterations).setDynamicTooltip()
+        .onChange(async (v) => { this.plugin.settings.maxToolIterations = v; await this.plugin.saveSettings(); }));
 
     this.addSection(containerEl, t.sectionHistory);
     new Setting(containerEl).setName(t.settingHistory)

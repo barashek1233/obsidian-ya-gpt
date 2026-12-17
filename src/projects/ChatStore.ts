@@ -20,12 +20,25 @@ export interface ChatMeta {
   updated: number;
 }
 
+export interface StoredToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+
 export interface StoredMessage {
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "tool";
   content: string;
   timestamp: number;
   error?: boolean;
   sources?: string[];
+  // assistant-ход, запросивший инструменты:
+  toolCalls?: StoredToolCall[];
+  // ход-результат инструмента (role:"tool"):
+  toolCallId?: string;
+  toolName?: string;
+  toolArgs?: Record<string, unknown>;
+  toolStatus?: "ok" | "denied" | "error";
 }
 
 export interface ChatDoc {

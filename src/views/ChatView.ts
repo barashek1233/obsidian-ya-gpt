@@ -1,13 +1,17 @@
 import { App, ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, setIcon, Editor, MarkdownView, TFile, Platform, AbstractInputSuggest, FuzzySuggestModal } from "obsidian";
 import type YaGptPlugin from "../main";
-import { AIMessage as ChatMessage } from "../api/types";
-import { createAIClient, getActiveProvodEntry } from "../api/factory";
+import { AIMessage as ChatMessage, AIClient } from "../api/types";
+import { createAIClient, getActiveProvodEntry, clientSupportsTools } from "../api/factory";
 import { VaultSearch } from "../vault/VaultSearch";
 import { getT } from "../i18n";
 import {
-  StoredMessage, readChat, writeChat, createChat, chatsDirFor, chatMeta,
+  StoredMessage, StoredToolCall, readChat, writeChat, createChat, chatsDirFor, chatMeta,
   listChats, listProjects, CHATS_SUBDIR,
 } from "../projects/ChatStore";
+import { TOOL_DEFS } from "../tools/definitions";
+import { buildSandbox } from "../tools/sandbox";
+import { executeTool, ToolContext, ToolExecResult } from "../tools/executor";
+import { ToolConfirmModal } from "../tools/ToolConfirmModal";
 import { CHAT_LIST_VIEW_TYPE } from "./ChatListView";
 
 export const CHAT_VIEW_TYPE = "ya-gpt-chat";
@@ -426,44 +430,55 @@ export class ChatView extends ItemView {
         this.showStatus(this.t.statusSearching);
       }
       const { messages: apiMessages, sources } = await this.buildApiMessages();
+      const attachedPaths = this.attachments.map((f) => f.path);
       this.attachments = [];
       this.renderAttachments();
       this.showStatus("");
       const client = createAIClient(this.plugin.settings, this.app);
       this.abortController = new AbortController();
+      const signal = this.abortController.signal;
 
-      const assistantMsg: StoredMessage = { role: "assistant", content: "", timestamp: Date.now(), sources };
-      this.messages.push(assistantMsg);
-      const msgEl = this.renderMessage(assistantMsg);
-      const contentEl = msgEl.querySelector(".yagpt-msg-content") as HTMLElement;
-
-      if (this.plugin.settings.streamResponse) {
-        let fullText = "";
-        const stream = client.completeStream(apiMessages);
-        for await (const chunk of stream) {
-          fullText = chunk;
-          assistantMsg.content = fullText;
-          contentEl.empty();
-          await MarkdownRenderer.render(this.app, fullText, contentEl, "", this);
-          this.scrollToBottom();
-        }
-        this.linkifyNoteRefs(contentEl);
+      let msgEl: HTMLElement | null = null;
+      let assistantMsg: StoredMessage | null = null;
+      if (this.plugin.settings.toolsEnabled && clientSupportsTools(client, this.plugin.settings)) {
+        // inline-правка несовместима с агентным циклом
+        this.inlineEditor = null;
+        this.inlineSelection = null;
+        await this.runAgentLoop(client, apiMessages, sources, attachedPaths, signal);
       } else {
-        const reply = await client.complete(apiMessages);
-        assistantMsg.content = reply.text;
-        contentEl.empty();
-        await MarkdownRenderer.render(this.app, reply.text, contentEl, "", this);
-        this.linkifyNoteRefs(contentEl);
-        if (this.plugin.settings.showTokenCount && (reply.inputTokens || reply.outputTokens)) {
-          this.showStatus(this.t.statusTokens(reply.inputTokens, reply.outputTokens));
+        assistantMsg = { role: "assistant", content: "", timestamp: Date.now(), sources };
+        this.messages.push(assistantMsg);
+        msgEl = this.renderMessage(assistantMsg);
+        const contentEl = msgEl.querySelector(".yagpt-msg-content") as HTMLElement;
+
+        if (this.plugin.settings.streamResponse) {
+          let fullText = "";
+          const stream = client.completeStream(apiMessages);
+          for await (const chunk of stream) {
+            fullText = chunk;
+            assistantMsg.content = fullText;
+            contentEl.empty();
+            await MarkdownRenderer.render(this.app, fullText, contentEl, "", this);
+            this.scrollToBottom();
+          }
+          this.linkifyNoteRefs(contentEl);
+        } else {
+          const reply = await client.complete(apiMessages);
+          assistantMsg.content = reply.text;
+          contentEl.empty();
+          await MarkdownRenderer.render(this.app, reply.text, contentEl, "", this);
+          this.linkifyNoteRefs(contentEl);
+          if (this.plugin.settings.showTokenCount && (reply.inputTokens || reply.outputTokens)) {
+            this.showStatus(this.t.statusTokens(reply.inputTokens, reply.outputTokens));
+          }
         }
       }
 
       // If inline edit mode — show replace button
-      if (this.inlineEditor && this.inlineSelection) {
+      if (msgEl && this.inlineEditor && this.inlineSelection) {
         const bubble = msgEl.querySelector(".yagpt-msg-bubble") as HTMLElement;
         if (bubble) {
-          const finalText = assistantMsg.content;
+          const finalText = assistantMsg?.content ?? "";
           const capturedEditor = this.inlineEditor;
           const capturedSelection = this.inlineSelection;
           this.renderReplaceButton(bubble, finalText, capturedEditor, capturedSelection);
@@ -480,7 +495,7 @@ export class ChatView extends ItemView {
         // User stopped generation - that's fine
         if (this.messages[this.messages.length - 1]?.role === "assistant") {
           const last = this.messages[this.messages.length - 1];
-          if (!last.content) {
+          if (!last.content && !last.toolCalls?.length) {
             this.messages.pop();
             this.messagesContainer.lastElementChild?.remove();
           }
@@ -500,6 +515,111 @@ export class ChatView extends ItemView {
       this.setLoading(false);
       this.abortController = null;
     }
+  }
+
+  private async runAgentLoop(
+    client: AIClient,
+    apiMessages: ChatMessage[],
+    sources: string[],
+    attachedPaths: string[],
+    signal: AbortSignal
+  ): Promise<void> {
+    const t = this.t;
+    const settings = this.plugin.settings;
+    const sandbox = buildSandbox(this.app, this.currentProjectFolder(), attachedPaths);
+    apiMessages[0].content += "\n\n" + t.toolsSystemPrompt(sandbox.kind, sandbox.root, attachedPaths);
+
+    const ctx: ToolContext = {
+      app: this.app,
+      sandbox,
+      settings,
+      signal,
+      confirm: (req) => ToolConfirmModal.confirm(this.app, req, signal),
+    };
+
+    for (let iter = 0; iter < settings.maxToolIterations; iter++) {
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+      this.showStatus(t.statusToolThinking(iter + 1));
+      const resp = await client.completeTools!(apiMessages, TOOL_DEFS, signal);
+
+      // Финальный ответ
+      if (resp.toolCalls.length === 0) {
+        const assistantMsg: StoredMessage = { role: "assistant", content: resp.text, timestamp: Date.now(), sources };
+        this.messages.push(assistantMsg);
+        const el = this.renderMessage(assistantMsg);
+        const contentEl = el.querySelector(".yagpt-msg-content") as HTMLElement;
+        if (contentEl) this.linkifyNoteRefs(contentEl);
+        if (settings.showTokenCount && (resp.inputTokens || resp.outputTokens)) {
+          this.showStatus(t.statusTokens(resp.inputTokens, resp.outputTokens));
+        } else {
+          this.showStatus("");
+        }
+        return;
+      }
+
+      // Assistant-ход с вызовами
+      const storedCalls: StoredToolCall[] = resp.toolCalls.map((tc) => {
+        let args: Record<string, unknown> = {};
+        try { args = JSON.parse(tc.arguments); } catch { args = { _raw: tc.arguments }; }
+        return { id: tc.id, name: tc.name, args };
+      });
+      const callMsg: StoredMessage = { role: "assistant", content: resp.text || "", timestamp: Date.now(), toolCalls: storedCalls };
+      this.messages.push(callMsg);
+      this.renderMessage(callMsg);
+      apiMessages.push({
+        role: "assistant",
+        content: resp.text || "",
+        tool_calls: resp.toolCalls.map((tc) => ({
+          id: tc.id, type: "function" as const,
+          function: { name: tc.name, arguments: tc.arguments },
+        })),
+      });
+
+      // Последовательное исполнение
+      for (let i = 0; i < resp.toolCalls.length; i++) {
+        const tc = resp.toolCalls[i];
+        const result: ToolExecResult = signal.aborted
+          ? { status: "error", content: t.toolCancelledResult }
+          : await executeTool(tc, ctx);
+
+        const toolMsg: StoredMessage = {
+          role: "tool",
+          content: result.content.slice(0, 4000), // в историю — обрезанная копия
+          timestamp: Date.now(),
+          toolCallId: tc.id,
+          toolName: tc.name,
+          toolArgs: storedCalls[i].args,
+          toolStatus: result.status,
+        };
+        this.messages.push(toolMsg);
+        this.renderMessage(toolMsg);
+        apiMessages.push({ role: "tool", tool_call_id: tc.id, content: result.content });
+        this.saveHistory();
+        this.scrollToBottom();
+
+        if (signal.aborted) {
+          // каждому оставшемуся id — синтетический результат, иначе история невалидна
+          for (let j = i + 1; j < resp.toolCalls.length; j++) {
+            const rest = resp.toolCalls[j];
+            const cancelledMsg: StoredMessage = {
+              role: "tool", content: t.toolCancelledResult, timestamp: Date.now(),
+              toolCallId: rest.id, toolName: rest.name, toolArgs: storedCalls[j].args, toolStatus: "error",
+            };
+            this.messages.push(cancelledMsg);
+            this.renderMessage(cancelledMsg);
+            apiMessages.push({ role: "tool", tool_call_id: rest.id, content: t.toolCancelledResult });
+          }
+          this.saveHistory();
+          throw new DOMException("Aborted", "AbortError");
+        }
+      }
+    }
+
+    // Лимит итераций исчерпан
+    const limitMsg: StoredMessage = { role: "assistant", content: t.toolLoopLimit(settings.maxToolIterations), timestamp: Date.now() };
+    this.messages.push(limitMsg);
+    this.renderMessage(limitMsg);
+    this.showStatus("");
   }
 
   private async buildApiMessages(): Promise<{ messages: ChatMessage[]; sources: string[] }> {
@@ -597,9 +717,38 @@ export class ChatView extends ItemView {
 
     // Conversation history
     const maxHistory = this.plugin.settings.maxHistoryLength;
-    const history = this.messages.slice(-(maxHistory + 1), -1);
+    const history = this.messages.slice(-(maxHistory + 1), -1).filter((m) => !m.error);
+    // срез не должен начинаться посреди tool-последовательности (иначе 400 от API)
+    while (history.length > 0 && history[0].role !== "user") history.shift();
+
+    const resultIds = new Set<string>();
     for (const m of history) {
-      if (!m.error) {
+      if (m.role === "tool" && m.toolCallId) resultIds.add(m.toolCallId);
+    }
+    const keptCallIds = new Set<string>();
+    for (const m of history) {
+      if (m.role === "assistant" && m.toolCalls?.length && m.toolCalls.every((tc) => resultIds.has(tc.id))) {
+        for (const tc of m.toolCalls) keptCallIds.add(tc.id);
+      }
+    }
+    for (const m of history) {
+      if (m.role === "tool") {
+        if (m.toolCallId && keptCallIds.has(m.toolCallId)) {
+          msgs.push({ role: "tool", tool_call_id: m.toolCallId, content: m.content });
+        }
+      } else if (m.role === "assistant" && m.toolCalls?.length) {
+        if (m.toolCalls.every((tc) => keptCallIds.has(tc.id))) {
+          msgs.push({
+            role: "assistant",
+            content: m.content || "",
+            tool_calls: m.toolCalls.map((tc) => ({
+              id: tc.id,
+              type: "function" as const,
+              function: { name: tc.name, arguments: JSON.stringify(tc.args) },
+            })),
+          });
+        }
+      } else {
         msgs.push({ role: m.role, content: m.content });
       }
     }
@@ -612,7 +761,11 @@ export class ChatView extends ItemView {
   }
 
   private renderMessage(msg: StoredMessage): HTMLElement {
-    const wrapper = this.messagesContainer.createDiv(`yagpt-msg-wrapper yagpt-msg-${msg.role}`);
+    if (msg.role === "tool") return this.renderToolBlock(msg);
+
+    const wrapper = this.messagesContainer.createDiv(
+      `yagpt-msg-wrapper yagpt-msg-${msg.role}${msg.toolCalls?.length ? " yagpt-msg-toolcall" : ""}`
+    );
 
     if (msg.role === "assistant") {
       const avatar = wrapper.createDiv("yagpt-avatar");
@@ -630,8 +783,12 @@ export class ChatView extends ItemView {
       }
     }
 
+    if (msg.role === "assistant" && msg.toolCalls?.length) {
+      bubble.createDiv("yagpt-toolcalls-line").setText(this.t.toolCallsLine(msg.toolCalls.length));
+    }
+
     // Actions (for assistant messages)
-    if (msg.role === "assistant") {
+    if (msg.role === "assistant" && (msg.content || !msg.toolCalls?.length)) {
       const actions = bubble.createDiv("yagpt-msg-actions");
 
       const copyBtn = actions.createEl("button", { cls: "yagpt-action-btn", attr: { title: this.t.msgCopy } });
@@ -657,6 +814,26 @@ export class ChatView extends ItemView {
       }
     }
 
+    return wrapper;
+  }
+
+  private renderToolBlock(msg: StoredMessage): HTMLElement {
+    const t = this.t;
+    const wrapper = this.messagesContainer.createDiv("yagpt-msg-wrapper yagpt-msg-tool");
+    const block = wrapper.createDiv(`yagpt-tool-block yagpt-tool-${msg.toolStatus ?? "ok"}`);
+    const path = typeof msg.toolArgs?.path === "string" ? msg.toolArgs.path : "";
+    const statusWord = msg.toolStatus === "denied" ? t.toolStatusDenied
+      : msg.toolStatus === "error" ? t.toolStatusError : t.toolStatusOk;
+    const header = block.createDiv("yagpt-tool-header");
+    header.setText(`🔧 ${msg.toolName ?? "tool"}${path ? `(${path})` : ""} — ${statusWord}`);
+    header.addEventListener("click", () => {
+      block.toggleClass("is-open", !block.hasClass("is-open"));
+    });
+    const details = block.createDiv("yagpt-tool-details");
+    if (msg.toolArgs) {
+      details.createEl("pre", { text: t.toolArgsLabel + "\n" + JSON.stringify(msg.toolArgs, null, 1).slice(0, 500) });
+    }
+    details.createEl("pre", { text: t.toolResultLabel + "\n" + msg.content.slice(0, 1500) });
     return wrapper;
   }
 

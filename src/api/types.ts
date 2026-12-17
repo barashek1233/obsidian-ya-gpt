@@ -1,6 +1,10 @@
 export interface AIMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
+  role: "system" | "user" | "assistant" | "tool";
+  content: string; // для assistant-хода с tool_calls допускается ""
+  // wire-формат OpenAI: заполняется только у assistant-хода с вызовами
+  tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>;
+  // только для role:"tool"
+  tool_call_id?: string;
 }
 
 export interface AIResponse {
@@ -9,9 +13,27 @@ export interface AIResponse {
   outputTokens: number;
 }
 
+// Вызов инструмента в разобранном виде (arguments — сырая JSON-строка от модели)
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>; // JSON Schema
+}
+
+export interface AIToolResponse extends AIResponse {
+  toolCalls: ToolCall[]; // пустой массив = финальный текстовый ответ
+}
+
 export interface AIClient {
   complete(messages: AIMessage[]): Promise<AIResponse>;
   completeStream(messages: AIMessage[]): AsyncGenerator<string>;
+  completeTools?(messages: AIMessage[], tools: ToolDef[], signal?: AbortSignal): Promise<AIToolResponse>;
 }
 
 export type AIProvider = "yandex" | "groq" | "openai" | "anthropic" | "gigachat" | "provod" | "qwen";
