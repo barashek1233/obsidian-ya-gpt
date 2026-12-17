@@ -2,7 +2,6 @@ import { App, ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, setIcon, Editor
 import type YaGptPlugin from "../main";
 import { AIMessage as ChatMessage, AIClient } from "../api/types";
 import { createAIClient, getActiveProvodEntry, clientSupportsTools } from "../api/factory";
-import { VaultSearch } from "../vault/VaultSearch";
 import { getT } from "../i18n";
 import {
   StoredMessage, StoredToolCall, readChat, writeChat, createChat, chatsDirFor, chatMeta,
@@ -22,7 +21,6 @@ export class ChatView extends ItemView {
   private chatFile: TFile | null = null;
   private abortController: AbortController | null = null;
   private isLoading = false;
-  private vaultSearch: VaultSearch;
   // Inline edit context — set when triggered from editor selection
   private inlineEditor: Editor | null = null;
   private inlineSelection: string | null = null;
@@ -43,7 +41,6 @@ export class ChatView extends ItemView {
   constructor(leaf: WorkspaceLeaf, plugin: YaGptPlugin) {
     super(leaf);
     this.plugin = plugin;
-    this.vaultSearch = new VaultSearch(plugin.app);
   }
 
   getViewType(): string {
@@ -426,9 +423,6 @@ export class ChatView extends ItemView {
     this.setLoading(true);
 
     try {
-      if (this.plugin.settings.vaultSearchEnabled) {
-        this.showStatus(this.t.statusSearching);
-      }
       const { messages: apiMessages, sources } = await this.buildApiMessages();
       const attachedPaths = this.attachments.map((f) => f.path);
       this.attachments = [];
@@ -640,66 +634,6 @@ export class ChatView extends ItemView {
           systemText += `\n\n${this.t.projectInstructionsPrompt(proj.name)}\n\n${instructions.slice(0, 4000)}`;
         }
       }
-    }
-
-    // Vault-wide context with relevance + date search
-    if (this.plugin.settings.vaultSearchEnabled) {
-      const files = this.app.vault.getMarkdownFiles();
-      const scored: Array<{ path: string; content: string; score: number; ctime: number; mtime: number }> = [];
-
-      const keywords = userQuery
-        .toLowerCase()
-        .replace(/[^\wа-яё\s]/gi, " ")
-        .split(/\s+/)
-        .filter((w) => w.length > 2);
-
-      // Try to detect a date mention in the query
-      const queryDate = this.extractDateFromQuery(userQuery);
-
-      for (const file of files) {
-        const content = await this.app.vault.cachedRead(file);
-        if (!content.trim()) continue;
-
-        let score = 0;
-        const haystack = (file.path + " " + content).toLowerCase();
-
-        // Keyword scoring
-        for (const kw of keywords) {
-          if (file.path.toLowerCase().includes(kw)) score += 5;
-          const matches = haystack.match(new RegExp(kw, "gi"));
-          if (matches) score += Math.min(matches.length, 10);
-        }
-
-        // Date proximity scoring — boost files created/modified near the mentioned date
-        if (queryDate) {
-          const dayMs = 86400000;
-          const ctimeDiff = Math.abs(file.stat.ctime - queryDate.getTime());
-          const mtimeDiff = Math.abs(file.stat.mtime - queryDate.getTime());
-          const closest = Math.min(ctimeDiff, mtimeDiff);
-          if (closest < dayMs) score += 30;         // same day
-          else if (closest < dayMs * 3) score += 15; // within 3 days
-          else if (closest < dayMs * 7) score += 7;  // within a week
-        }
-
-        scored.push({ path: file.path, content, score, ctime: file.stat.ctime, mtime: file.stat.mtime });
-      }
-
-      scored.sort((a, b) => b.score - a.score);
-      const maxResults = this.plugin.settings.vaultSearchResults;
-      const topScored = scored.filter((f) => f.score > 0).slice(0, maxResults);
-      const toInclude = topScored.length > 0 ? topScored : scored.slice(0, 20);
-
-      const parts: string[] = [];
-      for (const item of toInclude) {
-        sources.push(item.path);
-        const created = this.formatDate(item.ctime);
-        const modified = this.formatDate(item.mtime);
-        const dateMeta = this.t.vaultDateMeta(created, modified);
-        parts.push(`### ${item.path}\n${dateMeta}\n${item.content.slice(0, 2000)}`);
-      }
-
-      new Notice(this.t.vaultLoaded(parts.length), 3000);
-      systemText += `\n\n${this.t.vaultContextPrompt}\n\n${parts.join("\n\n---\n\n")}`;
     }
 
     // Explicitly attached files
@@ -1003,62 +937,6 @@ export class ChatView extends ItemView {
       }
       textNode.parentNode?.replaceChild(frag, textNode);
     }
-  }
-
-  private formatDate(ts: number): string {
-    return new Date(ts).toLocaleDateString("ru-RU", {
-      day: "numeric", month: "long", year: "numeric",
-    });
-  }
-
-  private extractDateFromQuery(query: string): Date | null {
-    const now = new Date();
-    const q = query.toLowerCase();
-
-    // "вчера"
-    if (q.includes("вчера")) {
-      const d = new Date(now); d.setDate(d.getDate() - 1); return d;
-    }
-    // "сегодня"
-    if (q.includes("сегодня")) return now;
-    // "позавчера"
-    if (q.includes("позавчера")) {
-      const d = new Date(now); d.setDate(d.getDate() - 2); return d;
-    }
-    // "на прошлой неделе"
-    if (q.includes("прошлой неделе") || q.includes("на прошлой неделе")) {
-      const d = new Date(now); d.setDate(d.getDate() - 7); return d;
-    }
-
-    const RU_MONTHS: Record<string, number> = {
-      "январ": 0, "феврал": 1, "март": 2, "апрел": 3, "ма": 4, "июн": 5,
-      "июл": 6, "август": 7, "сентябр": 8, "октябр": 9, "ноябр": 10, "декабр": 11,
-    };
-
-    // "12 апреля", "12 апреля 2024"
-    const datePattern = /(\d{1,2})\s+(январ\w*|феврал\w*|март\w*|апрел\w*|ма[яе]\w*|июн\w*|июл\w*|август\w*|сентябр\w*|октябр\w*|ноябр\w*|декабр\w*)(?:\s+(\d{4}))?/i;
-    const m = q.match(datePattern);
-    if (m) {
-      const day = parseInt(m[1]);
-      const monthKey = Object.keys(RU_MONTHS).find((k) => m[2].toLowerCase().startsWith(k));
-      const month = monthKey !== undefined ? RU_MONTHS[monthKey] : -1;
-      const year = m[3] ? parseInt(m[3]) : now.getFullYear();
-      if (month >= 0 && day >= 1 && day <= 31) {
-        return new Date(year, month, day);
-      }
-    }
-
-    // "в апреле", "в марте 2024" — return first day of month
-    const monthOnly = /в\s+(январ\w*|феврал\w*|март\w*|апрел\w*|ма[яе]\w*|июн\w*|июл\w*|август\w*|сентябр\w*|октябр\w*|ноябр\w*|декабр\w*)(?:\s+(\d{4}))?/i;
-    const m2 = q.match(monthOnly);
-    if (m2) {
-      const monthKey = Object.keys(RU_MONTHS).find((k) => m2[1].toLowerCase().startsWith(k));
-      const month = monthKey !== undefined ? RU_MONTHS[monthKey] : -1;
-      const year = m2[2] ? parseInt(m2[2]) : now.getFullYear();
-      if (month >= 0) return new Date(year, month, 15); // mid-month
-    }
-
-    return null;
   }
 
   private showStatus(text: string): void {

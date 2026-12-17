@@ -36,9 +36,6 @@ export interface YaGptSettings {
   maxTokens: number;
   systemPrompt: string;
   streamResponse: boolean;
-  // Vault
-  vaultSearchEnabled: boolean;
-  vaultSearchResults: number;
   // Agent tools
   toolsEnabled: boolean;
   confirmReads: boolean;
@@ -71,8 +68,6 @@ export const DEFAULT_SETTINGS: YaGptSettings = {
   maxTokens: 2000,
   systemPrompt: "Ты умный и полезный ассистент. Отвечай на русском языке, если не сказано иначе. Будь точным, структурированным и помогай пользователю эффективно работать с заметками.",
   streamResponse: false,
-  vaultSearchEnabled: false,
-  vaultSearchResults: 5,
   toolsEnabled: false,
   confirmReads: false,
   confirmWrites: true,
@@ -145,14 +140,6 @@ export class YaGptSettingTab extends PluginSettingTab {
         text.inputEl.rows = 5;
         text.inputEl.setCssProps({ width: "100%", resize: "vertical" });
       });
-
-    this.addSection(containerEl, t.sectionVault);
-    new Setting(containerEl).setName(t.settingVaultSearch).setDesc(t.settingVaultSearchDesc)
-      .addToggle((tg) => tg.setValue(this.plugin.settings.vaultSearchEnabled)
-        .onChange(async (v) => { this.plugin.settings.vaultSearchEnabled = v; await this.plugin.saveSettings(); }));
-    new Setting(containerEl).setName(t.settingVaultResults)
-      .addSlider((s) => s.setLimits(1, 20, 1).setValue(this.plugin.settings.vaultSearchResults).setDynamicTooltip()
-        .onChange(async (v) => { this.plugin.settings.vaultSearchResults = v; await this.plugin.saveSettings(); }));
 
     this.addSection(containerEl, t.sectionTools);
     containerEl.createDiv("yagpt-settings-info").createEl("p", { text: t.toolsInfo });

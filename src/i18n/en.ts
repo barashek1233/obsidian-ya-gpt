@@ -34,12 +34,7 @@ export default {
   replaceBtnDismiss: "Dismiss",
   replaceSuccess: "✅ Text replaced in note",
 
-  // Vault
-  vaultLoaded: (n: number) => `📂 Notes loaded: ${n}`,
-  vaultEmpty: "📂 Vault is empty",
-
   // Status
-  statusSearching: "🔍 Searching notes...",
   statusTokens: (i: number, o: number) => `🔢 Tokens: ${i} in · ${o} out · ${i + o} total`,
 
   // Errors
@@ -72,7 +67,6 @@ export default {
   sectionProvider: "🤖 AI Provider",
   sectionGeneration: "⚙️ Generation parameters",
   sectionPrompt: "💬 System prompt",
-  sectionVault: "🗄️ Vault search",
   sectionHistory: "🗂️ Chat history",
 
   settingProvider: "Provider",
@@ -82,9 +76,6 @@ export default {
   settingMaxTokens: "Max tokens",
   settingSystemPrompt: "System prompt",
   settingSystemPromptDesc: "Instructions for AI — style and behavior",
-  settingVaultSearch: "Search all notes",
-  settingVaultSearchDesc: "Automatically find relevant notes and add them to context",
-  settingVaultResults: "Notes in context",
   settingHistory: "Save history",
   settingHistoryLength: "History length",
   settingHistoryLengthDesc: "How many recent messages to send as context",
@@ -173,10 +164,6 @@ export default {
 
   // System prompt default
   defaultSystemPrompt: "You are a smart and helpful assistant. Answer in English by default. Be precise, structured, and help the user work effectively with their notes.",
-
-  // Vault context prompt
-  vaultContextPrompt: "⚠️ IMPORTANT: Below are real notes from the user's Obsidian Vault. You HAVE access to this data right now — it is already here in this message. NEVER say you don't have access to the notes. Each note includes creation and modification dates — use them to answer questions like \"what did I write on April 12th\". The path shows folder/name. Notes:",
-  vaultDateMeta: (created: string, modified: string) => `Created: ${created} · Modified: ${modified}`,
 
   // Projects / multi-chat
   chatListTitle: "AI Projects",

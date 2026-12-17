@@ -34,12 +34,7 @@ export default {
   replaceBtnDismiss: "Не заменять",
   replaceSuccess: "✅ Текст заменён в заметке",
 
-  // Vault
-  vaultLoaded: (n: number) => `📂 Загружено заметок: ${n}`,
-  vaultEmpty: "📂 Vault пуст",
-
   // Status
-  statusSearching: "🔍 Ищу в заметках...",
   statusTokens: (i: number, o: number) => `🔢 Токены: ${i} вход · ${o} выход · ${i + o} итого`,
 
   // Errors
@@ -72,7 +67,6 @@ export default {
   sectionProvider: "🤖 AI Провайдер",
   sectionGeneration: "⚙️ Параметры генерации",
   sectionPrompt: "💬 Системный промпт",
-  sectionVault: "🗄️ Поиск по Vault",
   sectionHistory: "🗂️ История чата",
 
   settingProvider: "Провайдер",
@@ -82,9 +76,6 @@ export default {
   settingMaxTokens: "Максимум токенов",
   settingSystemPrompt: "Системный промпт",
   settingSystemPromptDesc: "Инструкция для AI — стиль и поведение",
-  settingVaultSearch: "Поиск по всем заметкам",
-  settingVaultSearchDesc: "Автоматически находить релевантные заметки и добавлять в контекст",
-  settingVaultResults: "Количество заметок в контексте",
   settingHistory: "Сохранять историю",
   settingHistoryLength: "Длина истории",
   settingHistoryLengthDesc: "Сколько последних сообщений передавать в контекст",
@@ -173,10 +164,6 @@ export default {
 
   // System prompt default
   defaultSystemPrompt: "Ты умный и полезный ассистент. Отвечай на русском языке, если не сказано иначе. Будь точным, структурированным и помогай пользователю эффективно работать с заметками.",
-
-  // Vault context prompt
-  vaultContextPrompt: "⚠️ ВАЖНО: Ниже предоставлены реальные заметки из Obsidian Vault пользователя. Ты ИМЕЕШЬ доступ к этим данным прямо сейчас. НИКОГДА не говори \"у меня нет доступа к вашим заметкам\". Каждая заметка содержит дату создания и изменения — используй их для ответов на вопросы типа \"что я писал 12 апреля\". Путь показывает папку/название. Заметки:",
-  vaultDateMeta: (created: string, modified: string) => `Создана: ${created} · Изменена: ${modified}`,
 
   // Projects / multi-chat
   chatListTitle: "AI Projects",
