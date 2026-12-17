@@ -46,7 +46,7 @@ export const TOOL_DEFS: ToolDef[] = [
     parameters: {
       type: "object",
       properties: {
-        path: pathParam("Папка (необязательно, по умолчанию корень)."),
+        path: pathParam("Подпапка относительно корня (необязательно). Чтобы получить список самого корня — не передавай path."),
         recursive: { type: "boolean", description: "Рекурсивно (до 500 записей)." },
       },
     },
